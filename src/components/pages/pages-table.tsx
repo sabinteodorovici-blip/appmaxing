@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Layers, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Layers, Search, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Switch } from "@/components/ui/form";
@@ -93,6 +93,19 @@ export function PagesTable({ pages, workspaces, days = 7, hideWorkspace = false,
     }
   };
 
+  const remove = async () => {
+    const n = selected.size;
+    if (!confirm(`Remove ${n} ${n === 1 ? "Page" : "Pages"} from AppMaxing? Their scheduled posts are removed too, and they won't come back when the Meta account syncs. Already published posts stay on Facebook and Instagram.`)) return;
+    try {
+      const r = await api<{ removed: number }>("/api/pages/remove", { method: "POST", json: { pageIds: [...selected] } });
+      toast(`${r.removed} ${r.removed === 1 ? "Page" : "Pages"} removed`);
+      setSelected(new Set());
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
   const th = { sort, onSort: (k: SortKey) => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : k === "name" ? 1 : -1 })) };
 
   const platforms = [...new Set(pages.map((p) => p.platform))];
@@ -138,6 +151,7 @@ export function PagesTable({ pages, workspaces, days = 7, hideWorkspace = false,
             <option value="none">No workspace</option>
           </Select>
           <Button size="sm" variant="primary" disabled={!moveTo} onClick={move}>Move</Button>
+          <Button size="sm" variant="danger" onClick={remove}><Trash2 className="h-3.5 w-3.5" /> Remove</Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
         </div>
       )}
@@ -228,5 +242,26 @@ function Th({ k, children, className, sort, onSort }: { k: SortKey; children: Re
         {sort.key === k && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
       </button>
     </th>
+  );
+}
+
+/** Paginile eliminate nu revin la sincronizare; de aici pot fi permise din nou. */
+export function RemovedPagesNote({ count }: { count: number }) {
+  const router = useRouter();
+  const toast = useToast();
+  if (count <= 0) return null;
+  return (
+    <p className="mt-3 text-xs text-subtle">
+      {count} removed {count === 1 ? "Page is" : "Pages are"} skipped when your Meta accounts sync.{" "}
+      <button className="text-muted underline hover:text-fg" onClick={async () => {
+        try {
+          await api("/api/pages/remove", { method: "DELETE" });
+          toast("They come back on the next Refresh of the Meta account (Connections)");
+          router.refresh();
+        } catch (e) {
+          toast((e as Error).message, "error");
+        }
+      }}>Allow them again</button>
+    </p>
   );
 }

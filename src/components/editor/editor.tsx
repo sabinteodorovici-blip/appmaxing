@@ -181,7 +181,7 @@ export function Editor(props: {
                 {variant.mirror && <Badge tone="warn">mirrored</Badge>}
               </div>
             )}
-            {!props.video.hasTranscript && (
+            {!props.video.hasTranscript && spec.captions.enabled && (
               <p className="mt-3 rounded-lg border border-warn/30 bg-warn/10 p-2.5 text-xs text-warn">
                 The video has no transcript yet, so there are no captions. <Link href={`/library/${props.video.id}`} className="underline">See the transcript</Link>
               </p>

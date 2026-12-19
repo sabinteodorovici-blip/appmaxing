@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleAlert, Users } from "lucide-react";
 import { PageHeader, EmptyState } from "@/components/ui/card";
-import { PagesTable } from "@/components/pages/pages-table";
+import { PagesTable, RemovedPagesNote } from "@/components/pages/pages-table";
+import { countRemovedPages } from "@/server/services/pages";
 import { AddPageButton } from "@/components/pages/page-settings";
 import { ConnectCta, ParamSelect, RefreshStatsButton } from "@/components/analytics/actions";
 import { pageStats } from "@/server/services/analytics";
@@ -50,6 +51,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
       ) : (
         <PagesTable pages={pages} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color }))} days={days} defaultGroup={sp.group === "1"} />
       )}
+      <RemovedPagesNote count={await countRemovedPages()} />
     </>
   );
 }

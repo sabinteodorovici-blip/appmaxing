@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { eq } from "drizzle-orm";
+import { config } from "../../config";
 import { getDb, schema } from "../../db/client";
 import { probe } from "../../media/ffprobe";
 import { extractAudio, makeProxy, makeThumbnail } from "../../media/ingest";
@@ -51,7 +52,7 @@ export async function handleIngest({ job, signal, progress }: JobContext) {
       .update(videos)
       .set({ proxyPath: proxyRel, audioPath: audioRel, status: "ready", error: null })
       .where(eq(videos.id, id));
-    if (info.hasAudio) await enqueue("transcribe", id, {}, 3);
+    if (info.hasAudio && config.autoTranscribe) await enqueue("transcribe", id, {}, 3);
   } catch (e) {
     await db.update(videos).set({ status: "error", error: (e as Error).message }).where(eq(videos.id, id));
     throw e;

@@ -35,6 +35,8 @@ export const config = {
   fontsDir: abs(process.env.APPMAXING_FONTS ?? "public/fonts"),
   ffmpeg: process.env.FFMPEG_PATH ?? "ffmpeg",
   ffprobe: process.env.FFPROBE_PATH ?? "ffprobe",
+  /** Transcriere automata la import (pentru subtitrari). Oprita implicit: AUTO_TRANSCRIBE=1 o porneste. */
+  autoTranscribe: process.env.AUTO_TRANSCRIBE === "1",
   whisperBin: process.env.WHISPER_BIN ?? "whisper-cli",
   whisperModel: abs(process.env.WHISPER_MODEL ?? "models/ggml-large-v3-turbo.bin"),
   whisperLanguage: process.env.WHISPER_LANGUAGE ?? "en",

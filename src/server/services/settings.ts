@@ -15,12 +15,12 @@ export const schedulerRulesInput = z
   })
   .partial();
 
-async function read<T>(key: string): Promise<T | null> {
+export async function read<T>(key: string): Promise<T | null> {
   const [row] = await getDb().select().from(settings).where(eq(settings.key, key)).limit(1);
   return (row?.value as T) ?? null;
 }
 
-async function write(key: string, value: unknown) {
+export async function write(key: string, value: unknown) {
   await getDb()
     .insert(settings)
     .values({ key, value, updatedAt: Date.now() })
@@ -47,4 +47,24 @@ export async function getPublisherModeSetting(): Promise<"mock" | "live" | null>
 
 export async function setPublisherMode(mode: "mock" | "live") {
   await write("publisherMode", z.enum(["mock", "live"]).parse(mode));
+}
+
+// ---------- Pagini eliminate ----------
+// O Pagina conectata si apoi eliminata nu trebuie readaugata la urmatoarea sincronizare Meta.
+
+const removedKey = (ownerId: string | null) => `removedPages:${ownerId ?? "system"}`;
+export const removedRef = (platform: string, externalId: string) => `${platform}:${externalId}`;
+
+export async function getRemovedPages(ownerId: string | null): Promise<string[]> {
+  return (await read<string[]>(removedKey(ownerId))) ?? [];
+}
+
+export async function addRemovedPages(ownerId: string | null, refs: string[]) {
+  if (!refs.length) return;
+  const cur = await getRemovedPages(ownerId);
+  await write(removedKey(ownerId), [...new Set([...cur, ...refs])]);
+}
+
+export async function clearRemovedPages(ownerId: string | null) {
+  await write(removedKey(ownerId), []);
 }
