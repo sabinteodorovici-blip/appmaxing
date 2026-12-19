@@ -1,51 +1,214 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, Eye, Heart, MessageCircle } from "lucide-react";
+import { ArrowLeft, CalendarDays, Clock, ExternalLink, Eye, Heart, MessageCircle, Repeat2, Users } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/brand/platform-icons";
 import { AreaChart } from "@/components/analytics/area-chart";
-import { Avatar, GoalBar, KpiRow } from "@/components/analytics/bits";
+import { Avatar, GoalBar, LinkTabs } from "@/components/analytics/bits";
 import { ConnectCta, RefreshStatsButton } from "@/components/analytics/actions";
 import { PageSettings } from "@/components/pages/page-settings";
 import { ShopifyCard } from "@/components/pages/shopify-card";
-import { dayKeys, pageStats } from "@/server/services/analytics";
+import { PageContentGrid, PageToggles, ProfileCard, QueueGrid } from "@/components/pages/page-detail";
+import { dayKeys, followerHistory, pageStats } from "@/server/services/analytics";
 import { getPage } from "@/server/services/pages";
 import { listTemplates } from "@/server/services/templates";
 import { listWorkspaces } from "@/server/services/workspaces";
+import { listVideos } from "@/server/services/videos";
+import { pageContentList } from "@/server/services/content";
 import { calendar } from "@/server/services/posts";
+import { vaultUnlocked } from "@/server/vault";
+import { me } from "@/server/services/users";
+import { fileUrl } from "@/server/config";
 import { localDayKey } from "@/lib/timezone";
 import { compact, pct, timeAgo, nowMs } from "@/lib/utils";
 
 export const metadata = { title: "Page" };
 
-export default async function PageDetail({ params }: { params: Promise<{ id: string }> }) {
+type Tab = "overview" | "queue" | "content" | "posted" | "settings";
+const TABS: Tab[] = ["overview", "queue", "content", "posted", "settings"];
+
+function Insight({ label, value, hint }: { label: string; value: React.ReactNode; hint: string }) {
+  return (
+    <div className="border-b border-r border-border px-4 py-3.5">
+      <div className="text-xs text-subtle">{label}</div>
+      <div className="mt-1 font-display text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="mt-0.5 text-[11px] text-subtle">{hint}</div>
+    </div>
+  );
+}
+
+export default async function PageDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
+  const sp = await searchParams;
+  const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : "overview";
   const page = await getPage(id);
   if (!page) notFound();
   const days = 30;
-  const [stats, templates, workspaces, items] = await Promise.all([
+  const [stats, items] = await Promise.all([
     pageStats({ days }),
-    listTemplates(),
-    listWorkspaces(),
-    calendar(nowMs() - days * 86_400_000, nowMs() + 14 * 86_400_000, id),
+    calendar(nowMs() - days * 86_400_000, nowMs() + 30 * 86_400_000, id),
   ]);
   const s = stats.find((p) => p.id === id)!;
-  const keys = dayKeys(days, page.timezone);
+  const tz = page.timezone;
+  const week = new Set(dayKeys(7, tz));
   const published = items.filter((t) => t.target.status === "published" && t.target.publishedAt);
-  const series = keys.map((k) => {
-    const day = published.filter((t) => localDayKey(t.target.publishedAt!, page.timezone) === k);
-    const [, m, d] = k.split("-").map(Number);
-    return { label: `${d}/${m}`, value: day.reduce((a, t) => a + (t.target.views ?? 0), 0), extra: `${day.length} posts` };
-  });
-  const recent = [...items].sort((a, b) => (b.target.publishedAt ?? b.target.scheduledAt ?? 0) - (a.target.publishedAt ?? a.target.scheduledAt ?? 0)).slice(0, 15);
-  const interactions = s.likesInRange + s.commentsInRange;
+  const postedWeek = published.filter((t) => week.has(localDayKey(t.target.publishedAt!, tz))).length;
+  const queue = items
+    .filter((t) => ["scheduled", "publishing", "failed", "draft"].includes(t.target.status) && (t.target.scheduledAt ?? Infinity) >= nowMs() - 86_400_000)
+    .sort((a, b) => (a.target.scheduledAt ?? Infinity) - (b.target.scheduledAt ?? Infinity));
+  const tabHref = (t: Tab) => `/pages/${id}${t === "overview" ? "" : `?tab=${t}`}`;
+  const ins = page.insights ?? {};
+  const isIg = page.platform === "instagram";
+
+  let body: React.ReactNode = null;
+  if (tab === "overview") {
+    const keys = dayKeys(days, tz);
+    const series = keys.map((k) => {
+      const day = published.filter((t) => localDayKey(t.target.publishedAt!, tz) === k);
+      const [, m, d] = k.split("-").map(Number);
+      return { label: `${d}/${m}`, value: day.reduce((a, t) => a + (t.target.views ?? 0), 0), extra: `${day.length} posts` };
+    });
+    const hist = await followerHistory(id, days);
+    const fSeries = hist.filter((h) => h.followers != null).map((h) => {
+      const [, m, d] = h.day.split("-").map(Number);
+      return { label: `${d}/${m}`, value: h.followers! };
+    });
+    const fDelta = fSeries.length > 1 ? fSeries[fSeries.length - 1].value - fSeries[0].value : 0;
+    const interactions = ins.interactions ?? (s.likesInRange + s.commentsInRange);
+    body = (
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          <Card>
+            <CardHeader title="Followers over time" subtitle={`Daily follower count from ${isIg ? "Instagram" : "Facebook"}, saved at every stats refresh`}
+              action={<span className="text-xs text-subtle">{fDelta >= 0 ? "+" : ""}{fDelta} in this range</span>} />
+            <div className="px-5 pb-4 pt-5">
+              {fSeries.length ? <AreaChart data={fSeries} color="#ffc542" unit="followers" height={200} />
+                : <div className="py-10 text-center text-sm text-muted">The chart fills in after the first stats refresh. Connected pages refresh every 30 minutes.</div>}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader title={`${isIg ? "Instagram" : "Facebook"} insights`} subtitle={ins.at ? `From Meta, last 28 days, updated ${timeAgo(ins.at)}` : "Shows up after the first stats refresh of a connected page"} />
+            <div className="grid grid-cols-2 border-l border-t border-border md:grid-cols-3">
+              <Insight label="Reach" value={compact(ins.reach ?? null)} hint="unique accounts, not views" />
+              <Insight label="Profile views" value={compact(ins.profileViews ?? null)} hint="last 28 days" />
+              <Insight label="Interactions" value={compact(interactions)} hint="likes, comments, shares, saves" />
+              <Insight label="Comments" value={compact(ins.comments ?? s.commentsInRange)} hint="last 28 days" />
+              <Insight label="Engagement per reach" value={pct(ins.reach ? interactions / ins.reach : null, 2)} hint="interactions divided by reach" />
+              <Insight label="Views on our posts" value={compact(s.viewsInRange)} hint={`${compact(s.avgViews)} per post, last 30 days`} />
+              {isIg && <Insight label="Accounts engaged" value={compact(ins.accountsEngaged ?? null)} hint="last 28 days" />}
+              {isIg && <Insight label="Shares" value={compact(ins.shares ?? null)} hint="last 28 days" />}
+              {isIg && <Insight label="Saves" value={compact(ins.saves ?? null)} hint="last 28 days" />}
+              {!isIg && <Insight label="New follows" value={compact(ins.follows ?? null)} hint="last 28 days" />}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader title="Views per day" subtitle="Views on posts published each day, last 30 days" />
+            <div className="px-5 pb-4 pt-5"><AreaChart data={series} /></div>
+          </Card>
+        </div>
+        <div className="space-y-5">
+          <Card>
+            <CardHeader title="Posting progress" subtitle="Today and this week, against the daily goal" />
+            <div className="space-y-4 p-5">
+              <div>
+                <div className="mb-1.5 text-[13px]">Reels today</div>
+                <GoalBar done={s.postedToday} goal={s.goalToday} />
+              </div>
+              <div>
+                <div className="mb-1.5 text-[13px]">This week</div>
+                <GoalBar done={postedWeek} goal={page.postsPerDay * 7} />
+              </div>
+              <div className="text-xs text-subtle">{s.scheduledToday} more scheduled today · {s.upcoming} in the queue</div>
+            </div>
+          </Card>
+          <Card>
+            <CardHeader title="Profile and connections" subtitle="Bio and links for this page" />
+            <ProfileCard page={{ id: page.id, bio: page.bio, bioLink: page.bioLink, profileUrl: page.profileUrl, storyLink: page.storyLink }} />
+          </Card>
+          <ShopifyCard pageId={page.id} domain={page.shopifyDomain} connected={s.shopifyConnected} />
+        </div>
+      </div>
+    );
+  } else if (tab === "queue") {
+    body = (
+      <>
+        <div className="mb-4 flex items-center justify-between">
+          <div className="text-sm font-medium">Ready to post <span className="ml-1 text-subtle">{queue.length}</span></div>
+          <LinkButton size="sm" variant="secondary" href={`/composer?page=${page.id}`}>Schedule more</LinkButton>
+        </div>
+        <QueueGrid timezone={tz} items={queue.map((t) => ({
+          id: t.target.id, title: t.postTitle, thumbUrl: t.renderThumbUrl ?? t.videoThumbUrl, at: t.target.scheduledAt,
+          status: t.target.status, renderStatus: t.renderStatus, caption: t.target.caption,
+        }))} />
+      </>
+    );
+  } else if (tab === "content") {
+    const [linked, wsVideos] = await Promise.all([
+      pageContentList(id),
+      page.workspaceId ? listVideos({ workspaceId: page.workspaceId }) : listVideos(),
+    ]);
+    body = (
+      <>
+        <p className="mb-4 text-xs text-subtle">
+          Clips this page posts from. {page.repurpose ? "Repurposing is on: every upload of a clip is a fresh file (0.2 to 1s trimmed at random, tiny speed, zoom and color changes)." : "Turn on Repurpose at the top to make every upload a fresh file."}
+        </p>
+        <PageContentGrid pageId={id}
+          clips={linked.map((c) => ({ id: c.id, videoId: c.video.id, active: c.active, title: c.video.title, thumbUrl: fileUrl(c.video.thumbPath), posts: c.posts, views: c.views, createdAt: c.createdAt }))}
+          available={wsVideos.filter((v) => v.status === "ready").map((v) => ({ id: v.id, title: v.title, thumbUrl: fileUrl(v.thumbPath) }))} />
+      </>
+    );
+  } else if (tab === "posted") {
+    const posted = [...published].sort((a, b) => b.target.publishedAt! - a.target.publishedAt!);
+    body = (
+      <>
+        <div className="mb-4 text-sm font-medium">Posted content <span className="ml-1 text-subtle">{posted.length} in the last 30 days</span></div>
+        {posted.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted">Nothing published in the last 30 days.</div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {posted.map((t, i) => (
+              <div key={t.target.id} className="overflow-hidden rounded-xl border border-border bg-card/70">
+                <div className="relative aspect-[9/16] bg-bg-soft">
+                  {(t.renderThumbUrl ?? t.videoThumbUrl) && <img src={(t.renderThumbUrl ?? t.videoThumbUrl)!} alt="" className="h-full w-full object-cover" />}
+                  <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+                  {t.target.externalUrl && <a href={t.target.externalUrl} target="_blank" rel="noreferrer" aria-label="Open post" className="absolute right-2 top-2 rounded bg-black/70 p-1 text-white/80 hover:text-white"><ExternalLink className="h-3.5 w-3.5" /></a>}
+                  <span className="absolute bottom-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px]">{new Date(t.target.publishedAt!).toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" })}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs tabular-nums text-muted">
+                  <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{compact(t.target.views ?? 0)}</span>
+                  <span className="flex items-center gap-1"><Heart className="h-3 w-3" />{compact(t.target.likes ?? 0)}</span>
+                  <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" />{compact(t.target.comments ?? 0)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  } else {
+    const [templates, workspaces, user] = await Promise.all([listTemplates(), listWorkspaces(), me()]);
+    body = (
+      <Card>
+        <CardHeader title="Settings" subtitle="Name, workspace, template, posting goal and anti-spam spacing" />
+        <div className="p-5">
+          <PageSettings
+            page={{ ...page, workspaceId: page.workspaceId ?? null }}
+            connected={!!page.externalId}
+            canHide={user?.role === "admin" && (await vaultUnlocked())}
+            templates={templates.map((t) => ({ id: t.id, name: t.name, workspaceIds: t.workspaceIds }))}
+            workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))}
+          />
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <>
       <Link href="/pages" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /> Pages</Link>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Avatar src={page.avatarUrl} name={page.name} className="h-14 w-14 text-lg" />
           <div>
@@ -55,73 +218,35 @@ export default async function PageDetail({ params }: { params: Promise<{ id: str
               {page.handle && <span>{page.handle}</span>}
               {s.workspaceName && <Link href={`/workspaces/${page.workspaceId}`} className="flex items-center gap-1.5 hover:text-fg"><span className="h-2 w-2 rounded-full" style={{ background: s.workspaceColor ?? undefined }} />{s.workspaceName}</Link>}
               {s.connected ? <Badge tone="ok">Connected</Badge> : <Badge tone={page.externalId ? "danger" : "neutral"}>{page.externalId ? "Reconnect needed" : "Not connected"}</Badge>}
-              {!page.active && <Badge tone="neutral">Paused</Badge>}
+              {page.repurpose && <Badge tone="violet"><Repeat2 className="h-3 w-3" />Repurposing</Badge>}
+              {page.hidden && <Badge tone="violet">Hidden</Badge>}
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PageToggles pageId={page.id} active={page.active} repurpose={page.repurpose} />
           <RefreshStatsButton />
           {!s.connected && (page.platform === "facebook" || page.platform === "instagram") && <ConnectCta label="Connect" workspaceId={page.workspaceId ?? undefined} />}
           <LinkButton size="sm" variant="primary" href={`/composer?page=${page.id}`}>Schedule post</LinkButton>
         </div>
       </div>
 
-      <KpiRow items={[
-        { label: "Posted today", value: <GoalBar done={s.postedToday} goal={s.goalToday} className="mt-2" />, hint: `${s.scheduledToday} more scheduled today` },
-        { label: "Posts, 30 days", value: s.postsInRange, hint: `${(s.postsInRange / days).toFixed(1)} per day on average` },
-        { label: "Views, 30 days", value: compact(s.viewsInRange), hint: `${compact(s.avgViews)} per post` },
-        { label: "Engagement", value: pct(s.viewsInRange ? interactions / s.viewsInRange : null), hint: `${compact(s.likesInRange)} likes, ${compact(s.commentsInRange)} comments` },
-        { label: "Followers", value: compact(s.followers), hint: page.statsAt ? `updated ${timeAgo(page.statsAt)}` : "after the first stats refresh" },
-      ]} />
-
-      <div className="mt-5 grid gap-5 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader title="Views per day" subtitle="Views on posts published each day, last 30 days" />
-          <div className="px-5 pb-4 pt-5"><AreaChart data={series} /></div>
-        </Card>
-        <ShopifyCard pageId={page.id} domain={page.shopifyDomain} connected={s.shopifyConnected} />
+      <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-border bg-card/70 px-4 py-3 text-[13px] text-muted">
+        <span className="flex items-center gap-1.5"><Users className="h-4 w-4 text-subtle" /><b className="tabular-nums text-fg">{compact(s.followers)}</b> followers</span>
+        <span className="flex items-center gap-1.5"><Eye className="h-4 w-4 text-subtle" /><b className="tabular-nums text-fg">{compact(s.avgViews)}</b> avg views</span>
+        <span className="flex items-center gap-1.5"><Repeat2 className="h-4 w-4 text-subtle" /><b className="tabular-nums text-fg">{s.postedToday}/{s.goalToday}</b> reels today</span>
+        <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-subtle" /><b className="tabular-nums text-fg">{postedWeek}/{page.postsPerDay * 7}</b> this week</span>
+        <span className="flex items-center gap-1.5"><Clock className="h-4 w-4 text-subtle" />{s.lastPostAt ? `Posted ${timeAgo(s.lastPostAt)}` : "Not posted yet"}</span>
       </div>
 
-      <Card className="mt-5">
-        <CardHeader title="Posts" subtitle="Published in the last 30 days and scheduled for the next 14" action={<Link href={`/calendar`} className="text-[13px] text-volt hover:underline">Calendar</Link>} />
-        <ul className="divide-y divide-border">
-          {recent.map((t) => (
-            <li key={t.target.id} className="flex items-center gap-3 px-5 py-2.5">
-              <div className="h-12 w-7 shrink-0 overflow-hidden rounded bg-bg-soft">
-                {(t.renderThumbUrl ?? t.videoThumbUrl) && <img src={(t.renderThumbUrl ?? t.videoThumbUrl)!} alt="" className="h-full w-full object-cover" />}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm">{t.postTitle}</div>
-                <div className="text-xs text-subtle">
-                  {new Date(t.target.publishedAt ?? t.target.scheduledAt ?? 0).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                </div>
-              </div>
-              {t.target.status === "published" && (
-                <div className="flex gap-3 text-xs tabular-nums text-muted">
-                  <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{compact(t.target.views ?? 0)}</span>
-                  <span className="flex items-center gap-1"><Heart className="h-3 w-3" />{compact(t.target.likes ?? 0)}</span>
-                  <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" />{compact(t.target.comments ?? 0)}</span>
-                </div>
-              )}
-              <StatusBadge status={t.target.status} />
-              {t.target.externalUrl && <a href={t.target.externalUrl} target="_blank" rel="noreferrer" className="text-subtle hover:text-fg"><ExternalLink className="h-4 w-4" /></a>}
-            </li>
-          ))}
-          {recent.length === 0 && <li className="px-5 py-8 text-center text-sm text-muted">No posts yet. <Link href={`/composer?page=${page.id}`} className="text-volt hover:underline">Schedule the first one</Link></li>}
-        </ul>
-      </Card>
-
-      <Card className="mt-5">
-        <CardHeader title="Settings" subtitle="Name, workspace, posting goal and anti-spam spacing" />
-        <div className="p-5">
-          <PageSettings
-            page={{ ...page, workspaceId: page.workspaceId ?? null }}
-            connected={!!page.externalId}
-            templates={templates.map((t) => ({ id: t.id, name: t.name }))}
-            workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))}
-          />
-        </div>
-      </Card>
+      <LinkTabs active={tab} tabs={[
+        { id: "overview", label: "Overview", href: tabHref("overview") },
+        { id: "queue", label: "Queue", href: tabHref("queue"), count: queue.length },
+        { id: "content", label: "Content", href: tabHref("content") },
+        { id: "posted", label: "Posted", href: tabHref("posted"), count: published.length },
+        { id: "settings", label: "Settings", href: tabHref("settings") },
+      ]} />
+      {body}
     </>
   );
 }

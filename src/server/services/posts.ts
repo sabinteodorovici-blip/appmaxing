@@ -17,6 +17,8 @@ import { getPage, listPages, type Page } from "./pages";
 import { enqueueRenders, getRender, type Render } from "./renders";
 import { getSchedulerRules } from "./settings";
 import { ownedBy } from "../scope";
+import { hiddenFilter } from "../vault";
+import { countDescriptionUse, pickDescriptions } from "./content";
 
 const { posts, postTargets, pages, renders, edits, videos } = schema;
 export type Post = typeof posts.$inferSelect;
@@ -118,13 +120,22 @@ async function renderPlan(edit: Edit, list: Page[], fixedRender: Render | null) 
     .from(renders)
     .where(and(eq(renders.editId, edit.id), inArray(renders.status, ["done", "queued", "running"])))
     .orderBy(desc(renders.createdAt));
+  const usedRenders = new Set<string>();
+  if (list.some((p) => p.repurpose) && candidates.length) {
+    const used = await db
+      .select({ id: postTargets.renderId })
+      .from(postTargets)
+      .where(inArray(postTargets.renderId, candidates.map((c) => c.id)));
+    used.forEach((u) => u.id && usedRenders.add(u.id));
+  }
   for (const p of list) {
     if (fixedRender && (fixedRender.pageId === p.id || (list.length === 1 && !fixedRender.pageId))) {
       out[p.id] = { renderId: fixedRender.id, state: fixedRender.status === "done" ? "ready" : "pending" };
       continue;
     }
-    // Doar randari facute dupa ultima modificare a editului.
-    const r = candidates.find((c) => c.pageId === p.id && c.createdAt >= edit.updatedAt);
+    // Doar randari facute dupa ultima modificare a editului. Cu repurposing, doar randari nefolosite inca
+    // (fiecare upload trebuie sa fie alt fisier).
+    const r = candidates.find((c) => c.pageId === p.id && c.createdAt >= edit.updatedAt && (!p.repurpose || !usedRenders.has(c.id)));
     out[p.id] = r ? { renderId: r.id, state: r.status === "done" ? "ready" : "pending" } : { renderId: null, state: "new" };
   }
   return out;
@@ -172,6 +183,10 @@ export async function previewPost(raw: PostInput) {
   const hashtags = input.hashtags.map(normalizeTag).filter(Boolean);
   const times = await planTimes(list, input.schedule, seed);
   const caps = captionsFor({ caption: input.caption, hashtags, seed }, list);
+  if (!input.caption.trim()) {
+    const picked = await pickDescriptions(list, seed);
+    for (const p of list) if (picked[p.id]) caps[p.id] = captionsFor({ caption: picked[p.id].text, hashtags, seed }, [p])[p.id];
+  }
   const plan = await renderPlan(edit, list, fixedRender);
   const rules = await getSchedulerRules();
   const existing = await occupiedSlots();
@@ -214,6 +229,17 @@ export async function createPost(raw: PostInput) {
   const hashtags = input.hashtags.map(normalizeTag).filter(Boolean);
   const times = await planTimes(list, input.schedule, seed);
   const caps = captionsFor({ caption: input.caption, hashtags, seed }, list);
+  // Fara text scris: fiecare Pagina primeste o descriere din workspace-ul ei (Content > Post descriptions).
+  const usedDescriptions: string[] = [];
+  if (!input.caption.trim()) {
+    const picked = await pickDescriptions(list, seed);
+    const withDesc = list.filter((p) => picked[p.id]);
+    for (const p of withDesc) {
+      const one = captionsFor({ caption: picked[p.id].text, hashtags, seed }, [p]);
+      caps[p.id] = one[p.id];
+      usedDescriptions.push(picked[p.id].id);
+    }
+  }
   const plan = await renderPlan(edit, list, fixedRender);
 
   // Randarile lipsa intra in coada inainte de programare.
@@ -253,6 +279,7 @@ export async function createPost(raw: PostInput) {
         });
     }
   });
+  await countDescriptionUse(usedDescriptions);
   return (await getPost(postId))!;
 }
 
@@ -336,6 +363,7 @@ export async function calendar(from: number, to: number, pageId?: string) {
         sql`coalesce(${postTargets.publishedAt}, ${postTargets.scheduledAt}) < ${to}`,
         pageId ? eq(postTargets.pageId, pageId) : undefined,
         await ownedBy(postTargets.ownerId),
+        await hiddenFilter(pages.hidden),
       ),
     )
     .orderBy(asc(postTargets.scheduledAt));

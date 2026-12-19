@@ -31,9 +31,15 @@ export type GridVideo = {
  * Grila de videouri cu selectie multipla: legi mai multe clipuri de un produs, pui sau scoti
  * taguri, ori le stergi dintr-o data.
  */
-export function VideoGrid({ videos, products, compact = false }: { videos: GridVideo[]; products: Array<{ id: string; name: string }>; compact?: boolean }) {
+type Opt = { id: string; name: string };
+
+export function VideoGrid({ videos, products, compact = false, workspaces, pages }: {
+  videos: GridVideo[]; products: Opt[]; compact?: boolean; workspaces?: Opt[]; pages?: Opt[];
+}) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState("");
+  const [wsTarget, setWsTarget] = useState("");
+  const [pageTarget, setPageTarget] = useState("");
   const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -48,10 +54,10 @@ export function VideoGrid({ videos, products, compact = false }: { videos: GridV
       return n;
     });
 
-  const run = async (json: Record<string, unknown>, msg: string) => {
+  const run = async (json: Record<string, unknown>, msg: string, url = "/api/videos/bulk") => {
     setBusy(true);
     try {
-      await api("/api/videos/bulk", { method: "POST", json: { videoIds: [...sel], ...json } });
+      await api(url, { method: "POST", json: { videoIds: [...sel], ...json } });
       toast(msg);
       setSel(new Set());
       setTags("");
@@ -75,6 +81,29 @@ export function VideoGrid({ videos, products, compact = false }: { videos: GridV
           </Select>
           <Button size="sm" variant="primary" disabled={!target || busy}
             onClick={() => run({ productId: target === "__none" ? null : target }, "Videos moved")}>Move</Button>
+          {workspaces && (
+            <>
+              <span className="mx-1 h-5 w-px bg-border" />
+              <Select value={wsTarget} onChange={(e) => setWsTarget(e.target.value)} className="h-8 w-48 text-[13px]">
+                <option value="">Move to workspace...</option>
+                <option value="__none">No workspace</option>
+                {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </Select>
+              <Button size="sm" disabled={!wsTarget || busy}
+                onClick={() => run({ workspaceId: wsTarget === "__none" ? null : wsTarget }, "Moved to workspace", "/api/content/media")}>Move</Button>
+            </>
+          )}
+          {pages && pages.length > 0 && (
+            <>
+              <Select value={pageTarget} onChange={(e) => setPageTarget(e.target.value)} className="h-8 w-48 text-[13px]">
+                <option value="">Assign to page...</option>
+                <option value="__all">All pages listed</option>
+                {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+              <Button size="sm" disabled={!pageTarget || busy}
+                onClick={() => run({ pageIds: pageTarget === "__all" ? pages.map((p) => p.id) : [pageTarget] }, "Assigned to pages", "/api/content/media")}>Assign</Button>
+            </>
+          )}
           <span className="mx-1 h-5 w-px bg-border" />
           <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="tags, comma separated" className="h-8 w-52 text-[13px]" />
           <Button size="sm" disabled={!tags.trim() || busy} onClick={() => run({ addTags: splitList(tags) }, "Tags added")}><Tag className="h-3.5 w-3.5" /> Add</Button>

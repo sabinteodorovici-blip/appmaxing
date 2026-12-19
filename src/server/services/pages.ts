@@ -4,6 +4,7 @@ import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
 import { isValidTimezone } from "@/lib/timezone";
 import { currentUid, ownedBy } from "../scope";
+import { hiddenFilter, vaultUnlocked } from "../vault";
 import { addRemovedPages, clearRemovedPages, getRemovedPages, removedRef } from "./settings";
 
 const { pages } = schema;
@@ -24,6 +25,12 @@ export const pageInput = z.object({
   timezone: z.string().refine(isValidTimezone, "invalid timezone").default("Europe/Bucharest"),
   hashtags: z.array(z.string().max(80)).max(30).default([]),
   workspaceId: z.string().nullish(),
+  bio: z.string().max(500).nullish(),
+  bioLink: z.string().max(500).nullish(),
+  profileUrl: z.string().max(500).nullish(),
+  storyLink: z.string().max(500).nullish(),
+  repurpose: z.boolean().default(false),
+  hidden: z.boolean().default(false),
 });
 
 /** Pagina fara token, pentru UI si API. Token-ul nu iese niciodata din server. */
@@ -37,7 +44,7 @@ export async function listPages(onlyActive = false, workspaceId?: string | null)
   const rows = await getDb()
     .select()
     .from(pages)
-    .where(and(await ownedBy(pages.ownerId), workspaceId ? eq(pages.workspaceId, workspaceId) : undefined))
+    .where(and(await ownedBy(pages.ownerId), await hiddenFilter(pages.hidden), workspaceId ? eq(pages.workspaceId, workspaceId) : undefined))
     .orderBy(asc(pages.createdAt));
   return onlyActive ? rows.filter((p) => p.active) : rows;
 }
@@ -46,7 +53,7 @@ export async function getPage(id: string) {
   const [row] = await getDb()
     .select()
     .from(pages)
-    .where(and(eq(pages.id, id), await ownedBy(pages.ownerId)))
+    .where(and(eq(pages.id, id), await ownedBy(pages.ownerId), await hiddenFilter(pages.hidden)))
     .limit(1);
   return row ?? null;
 }
@@ -64,6 +71,7 @@ async function checkWorkspace(workspaceId: string | null | undefined) {
 export async function createPage(input: z.input<typeof pageInput>) {
   const data = pageInput.parse(input);
   await checkWorkspace(data.workspaceId);
+  if (data.hidden && !(await vaultUnlocked())) throw Object.assign(new Error("Unlock hidden pages first"), { status: 403 });
   const id = newId("pg");
   await getDb()
     .insert(pages)
@@ -73,9 +81,12 @@ export async function createPage(input: z.input<typeof pageInput>) {
 
 export async function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean }) {
   const { regenerateSalt, ...rest } = input;
-  const data = pageInput.partial().parse(rest);
+  // partial() din zod pune valorile implicite si pentru campurile lipsa: pastram doar ce s-a trimis.
+  const parsed = pageInput.partial().parse(rest);
+  const data = Object.fromEntries(Object.entries(parsed).filter(([k]) => k in rest)) as typeof parsed;
   if (!(await getPage(id))) return null;
   await checkWorkspace(data.workspaceId);
+  if (data.hidden !== undefined && !(await vaultUnlocked())) throw Object.assign(new Error("Unlock hidden pages first"), { status: 403 });
   const patch: Partial<Page> = { ...data };
   if (regenerateSalt) patch.variantSalt = crypto.randomUUID().slice(0, 8);
   if (Object.keys(patch).length) await getDb().update(pages).set(patch).where(eq(pages.id, id));

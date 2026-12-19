@@ -13,27 +13,36 @@ export type EditablePage = {
   id: string; name: string; platform: string; handle: string | null; defaultTemplateId: string | null;
   hookPool: string[]; allowMirror: boolean; active: boolean; variantSalt: string; workspaceId: string | null;
   postsPerDay: number; minGapMinutes: number; activeFrom: number; activeTo: number; timezone: string; hashtags: string[];
+  repurpose: boolean; hidden?: boolean;
 };
 type Draft = Omit<EditablePage, "id" | "variantSalt"> & { hookText: string; tagText: string };
-type Opt = { id: string; name: string };
+type Opt = { id: string; name: string; workspaceIds?: string[] };
 
 const empty = (workspaceId: string | null = null): Draft => ({
   name: "", platform: "facebook", handle: "", defaultTemplateId: null, hookPool: [], allowMirror: false, active: true, hookText: "", workspaceId,
   postsPerDay: 3, minGapMinutes: 150, activeFrom: 480, activeTo: 1320, timezone: "Europe/Bucharest", hashtags: [], tagText: "",
+  repurpose: false, hidden: false,
 });
 
-const toPayload = (d: Draft) => ({
+const toPayload = (d: Draft, canHide = false) => ({
   ...d,
+  hidden: canHide ? !!d.hidden : undefined,
   hookPool: d.hookText.split("\n").map((s) => s.trim()).filter(Boolean),
   hashtags: parseTags(d.tagText),
   hookText: undefined,
   tagText: undefined,
 });
 
-function PageForm({ initial, templates, workspaces, connected, onSave, onCancel, saveLabel = "Save" }: {
-  initial: Draft; templates: Opt[]; workspaces: Opt[]; connected?: boolean; onSave: (d: Draft) => Promise<void>; onCancel?: () => void; saveLabel?: string;
+/** Template-urile permise in workspace-ul ales (gol = permis peste tot). */
+export function allowedTemplates<T extends { workspaceIds?: string[] }>(templates: T[], workspaceId: string | null | undefined) {
+  return templates.filter((t) => !t.workspaceIds?.length || (!!workspaceId && t.workspaceIds.includes(workspaceId)));
+}
+
+function PageForm({ initial, templates, workspaces, connected, onSave, onCancel, saveLabel = "Save", canHide = false }: {
+  initial: Draft; templates: Opt[]; workspaces: Opt[]; connected?: boolean; onSave: (d: Draft) => Promise<void>; onCancel?: () => void; saveLabel?: string; canHide?: boolean;
 }) {
   const [d, setD] = useState(initial);
+  const tpls = allowedTemplates(templates, d.workspaceId);
   const [busy, setBusy] = useState(false);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -55,12 +64,14 @@ function PageForm({ initial, templates, workspaces, connected, onSave, onCancel,
       <Field label="Default template" hint="used when the edit has no template">
         <Select value={d.defaultTemplateId ?? ""} onChange={(e) => setD({ ...d, defaultTemplateId: e.target.value || null })}>
           <option value="">The edit&apos;s template</option>
-          {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          {tpls.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </Select>
       </Field>
       <div className="flex flex-wrap items-end gap-5 pb-2 sm:col-span-2">
         <Switch checked={d.active} onChange={(active) => setD({ ...d, active })} label="Active" />
         <Switch checked={d.allowMirror} onChange={(allowMirror) => setD({ ...d, allowMirror })} label="Allow mirrored variants" />
+        <Switch checked={d.repurpose} onChange={(repurpose) => setD({ ...d, repurpose })} label="Repurpose every upload" />
+        {canHide && <Switch checked={!!d.hidden} onChange={(hidden) => setD({ ...d, hidden })} label="Hidden page (admin only)" />}
       </div>
       <Field label="Hook pool" hint="one per line, optional" className="sm:col-span-2">
         <Textarea rows={3} value={d.hookText} onChange={(e) => setD({ ...d, hookText: e.target.value })} placeholder={"I can't believe this costs under $30\nThe gadget everyone is buying right now"} />
@@ -91,7 +102,7 @@ function PageForm({ initial, templates, workspaces, connected, onSave, onCancel,
 }
 
 /** Setarile unei Pagini (pe pagina ei). */
-export function PageSettings({ page, templates, workspaces, connected }: { page: EditablePage; templates: Opt[]; workspaces: Opt[]; connected: boolean }) {
+export function PageSettings({ page, templates, workspaces, connected, canHide = false }: { page: EditablePage; templates: Opt[]; workspaces: Opt[]; connected: boolean; canHide?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   return (
@@ -101,9 +112,10 @@ export function PageSettings({ page, templates, workspaces, connected }: { page:
         initial={{ ...page, hookText: page.hookPool.join("\n"), tagText: page.hashtags.join(" ") }}
         templates={templates}
         workspaces={workspaces}
+        canHide={canHide}
         onSave={async (d) => {
           try {
-            await api(`/api/pages/${page.id}`, { method: "PATCH", json: toPayload(d) });
+            await api(`/api/pages/${page.id}`, { method: "PATCH", json: toPayload(d, canHide) });
             toast("Saved");
             router.refresh();
           } catch (e) {
@@ -130,7 +142,7 @@ export function PageSettings({ page, templates, workspaces, connected }: { page:
 }
 
 /** Adaugare manuala (fara conectare), pentru platformele care nu au inca API. */
-export function AddPageButton({ templates, workspaces, defaultWorkspace = null, openInitially = false }: { templates: Opt[]; workspaces: Opt[]; defaultWorkspace?: string | null; openInitially?: boolean }) {
+export function AddPageButton({ templates, workspaces, defaultWorkspace = null, openInitially = false, canHide = false }: { templates: Opt[]; workspaces: Opt[]; defaultWorkspace?: string | null; openInitially?: boolean; canHide?: boolean }) {
   const [open, setOpen] = useState(openInitially);
   const [bulk, setBulk] = useState("");
   const router = useRouter();
@@ -148,10 +160,10 @@ export function AddPageButton({ templates, workspaces, defaultWorkspace = null, 
               </div>
               <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-muted hover:bg-card-hover hover:text-fg" aria-label="Close"><X className="h-4 w-4" /></button>
             </div>
-            <PageForm initial={empty(defaultWorkspace)} templates={templates} workspaces={workspaces} saveLabel="Add Page" onCancel={() => setOpen(false)}
+            <PageForm initial={empty(defaultWorkspace)} templates={templates} workspaces={workspaces} saveLabel="Add Page" onCancel={() => setOpen(false)} canHide={canHide}
               onSave={async (d) => {
                 try {
-                  await api("/api/pages", { method: "POST", json: toPayload(d) });
+                  await api("/api/pages", { method: "POST", json: toPayload(d, canHide) });
                   toast("Page added");
                   setOpen(false);
                   router.refresh();

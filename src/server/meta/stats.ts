@@ -9,7 +9,48 @@ import { ownedBy } from "../scope";
 import { decrypt } from "./crypto";
 import { graphGet } from "./graph";
 
-const { pages, postTargets } = schema;
+const { pages, postTargets, pageStatsDaily } = schema;
+type PageInsights = NonNullable<typeof pages.$inferSelect.insights>;
+
+/** O metrica pe rand: daca Meta a scos una din API, restul merg mai departe. */
+async function metric(path: string, params: Record<string, string>, token: string, name: string) {
+  const r = await safe(() => graphGet<Insight>(path, { ...params, metric: name }, token));
+  if (!r?.data?.length) return null;
+  const row = r.data[0];
+  if (row.total_value?.value != null) return row.total_value.value;
+  const vals = row.values ?? [];
+  return vals.length ? (vals[vals.length - 1].value ?? null) : null;
+}
+
+/** Cifrele contului pe ultimele 28 de zile (reach, profile views, interactiuni...). */
+export async function accountInsights(platform: string, externalId: string, token: string): Promise<PageInsights> {
+  const now = Date.now();
+  if (platform === "instagram") {
+    const p = {
+      period: "day",
+      metric_type: "total_value",
+      since: String(Math.floor((now - 28 * 86_400_000) / 1000)),
+      until: String(Math.floor(now / 1000)),
+    };
+    const path = `${externalId}/insights`;
+    const [reach, profileViews, accountsEngaged, interactions, likes, comments, shares, saves, follows] = await Promise.all(
+      ["reach", "profile_views", "accounts_engaged", "total_interactions", "likes", "comments", "shares", "saves", "follows_and_unfollows"].map((m) =>
+        metric(path, p, token, m),
+      ),
+    );
+    return { reach, profileViews, accountsEngaged, interactions, likes, comments, shares, saves, follows, at: now };
+  }
+  const p = { period: "days_28" };
+  const path = `${externalId}/insights`;
+  const [reach, interactions, profileViews, follows, impressions] = await Promise.all(
+    ["page_impressions_unique", "page_post_engagements", "page_views_total", "page_daily_follows_unique", "page_media_view"].map((m) =>
+      metric(path, p, token, m),
+    ),
+  );
+  return { reach, interactions, profileViews, follows, impressions, at: now };
+}
+
+const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 type Insight = { data?: Array<{ name: string; values?: Array<{ value: number }>; total_value?: { value: number } }> };
 
@@ -76,10 +117,17 @@ export async function syncMetaStats(opts: { maxAgeMs?: number; limit?: number; d
         { fields: p.platform === "facebook" ? "followers_count,fan_count" : "followers_count" },
         token,
       );
+      const followers = r.followers_count ?? r.fan_count ?? null;
+      // Insights de cont: cel mult o data la 6 ore (sunt cifre pe 28 de zile).
+      const insights = !p.insights?.at || now - p.insights.at > 6 * 3600_000 ? await accountInsights(p.platform, p.externalId!, token) : p.insights;
+      await db.update(pages).set({ followers, insights, statsAt: now }).where(eq(pages.id, p.id));
       await db
-        .update(pages)
-        .set({ followers: r.followers_count ?? r.fan_count ?? null, statsAt: now })
-        .where(eq(pages.id, p.id));
+        .insert(pageStatsDaily)
+        .values({ pageId: p.id, day: utcDay(now), followers, reach: insights?.reach ?? null, updatedAt: now })
+        .onConflictDoUpdate({
+          target: [pageStatsDaily.pageId, pageStatsDaily.day],
+          set: { followers, reach: insights?.reach ?? null, updatedAt: now },
+        });
       res.pages++;
     } catch {
       res.errors++;

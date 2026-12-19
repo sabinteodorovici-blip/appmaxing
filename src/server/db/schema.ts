@@ -3,6 +3,20 @@ import type { TemplateSpec, EditOverrides, HookItem } from "@/lib/template-schem
 import type { Word } from "@/lib/types";
 import type { VariantParams } from "@/lib/variant";
 
+export type PageInsights = {
+  reach?: number | null;
+  profileViews?: number | null;
+  accountsEngaged?: number | null;
+  interactions?: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  shares?: number | null;
+  saves?: number | null;
+  follows?: number | null;
+  impressions?: number | null;
+  at?: number;
+};
+
 const now = () => Date.now();
 /** Timestamp in milisecunde (ca in versiunea SQLite), bigint in Postgres, number in TS. */
 const ms = (name: string) => bigint(name, { mode: "number" });
@@ -80,9 +94,11 @@ export const videos = pgTable(
     status: text("status").notNull().default("importing"), // importing | ready | error
     error: text("error"),
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    // Workspace-ul (brandul) in care e clipul; null = nealocat
+    workspaceId: text("workspace_id").references(() => workspaces.id, { onDelete: "set null" }),
     createdAt: ms("created_at").notNull().$defaultFn(now),
   },
-  (t) => [index("videos_sha_idx").on(t.sha256), index("videos_product_idx").on(t.productId)],
+  (t) => [index("videos_sha_idx").on(t.sha256), index("videos_product_idx").on(t.productId), index("videos_workspace_idx").on(t.workspaceId)],
 );
 
 export const transcripts = pgTable("transcripts", {
@@ -106,6 +122,8 @@ export const templates = pgTable("templates", {
   spec: jsonb("spec").$type<TemplateSpec>().notNull(),
   version: integer("version").notNull().default(1),
   isDefault: boolean("is_default").notNull().default(false),
+  // Workspace-urile in care e permis template-ul; gol = toate
+  workspaceIds: jsonb("workspace_ids").$type<string[]>().notNull().default([]),
   createdAt: ms("created_at").notNull().$defaultFn(now),
   updatedAt: ms("updated_at").notNull().$defaultFn(now),
 });
@@ -157,6 +175,17 @@ export const pages = pgTable("pages", {
   // Statistici aduse din Meta (sincronizare periodica)
   followers: integer("followers"),
   statsAt: ms("stats_at"),
+  // Ultimele cifre de cont aduse din Meta (reach, profile views, interactions...), ultimele 28 de zile
+  insights: jsonb("insights").$type<PageInsights>(),
+  // Profil: bio, link din bio, link de profil, link de tracking pentru story
+  bio: text("bio"),
+  bioLink: text("bio_link"),
+  profileUrl: text("profile_url"),
+  storyLink: text("story_link"),
+  // Repurposing: fiecare upload primeste o varianta noua (taiere aleatoare 0.2-1s + mici modificari)
+  repurpose: boolean("repurpose").notNull().default(false),
+  // Pagina ascunsa: apare doar pentru admin, dupa deblocarea cu parola secundara (ADMIN_VAULT_PASSWORD)
+  hidden: boolean("hidden").notNull().default(false),
   // Shopify (optional): magazinul legat de Pagina, pentru vanzari
   shopifyDomain: text("shopify_domain"),
   shopifyTokenEnc: text("shopify_token_enc"),
@@ -302,3 +331,74 @@ export const workers = pgTable("workers", {
   startedAt: ms("started_at").notNull(),
   info: jsonb("info").$type<Record<string, unknown>>().notNull().default({}),
 });
+
+/** Cifre zilnice pe Pagina (urmaritori), pentru graficul "Followers over time". */
+export const pageStatsDaily = pgTable(
+  "page_stats_daily",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    day: text("day").notNull(), // YYYY-MM-DD (UTC)
+    followers: integer("followers"),
+    reach: integer("reach"),
+    updatedAt: ms("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [uniqueIndex("page_stats_daily_pk").on(t.pageId, t.day)],
+);
+
+/** Clipurile alocate unei Pagini (continutul din care posteaza). */
+export const pageContent = pgTable(
+  "page_content",
+  {
+    id: text("id").primaryKey(),
+    ownerId: owner(),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    videoId: text("video_id")
+      .notNull()
+      .references(() => videos.id, { onDelete: "cascade" }),
+    active: boolean("active").notNull().default(true),
+    createdAt: ms("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [uniqueIndex("page_content_page_video_idx").on(t.pageId, t.videoId), index("page_content_video_idx").on(t.videoId)],
+);
+
+/**
+ * Text overlays (hook-uri) pe workspace. videoId null = "account overlay" (pentru Paginile din pageIds, gol = toate),
+ * videoId setat = "content overlay", fixat pe un singur clip.
+ */
+export const textOverlays = pgTable(
+  "text_overlays",
+  {
+    id: text("id").primaryKey(),
+    ownerId: owner(),
+    workspaceId: text("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
+    videoId: text("video_id").references(() => videos.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    pageIds: jsonb("page_ids").$type<string[]>().notNull().default([]),
+    active: boolean("active").notNull().default(true),
+    uses: integer("uses").notNull().default(0),
+    createdAt: ms("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("text_overlays_ws_idx").on(t.workspaceId), index("text_overlays_video_idx").on(t.videoId)],
+);
+
+/** Descrieri de postare (caption) pe workspace; pageIds gol = toate Paginile workspace-ului. */
+export const postDescriptions = pgTable(
+  "post_descriptions",
+  {
+    id: text("id").primaryKey(),
+    ownerId: owner(),
+    workspaceId: text("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    pageIds: jsonb("page_ids").$type<string[]>().notNull().default([]),
+    active: boolean("active").notNull().default(true),
+    uses: integer("uses").notNull().default(0),
+    createdAt: ms("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("post_descriptions_ws_idx").on(t.workspaceId)],
+);

@@ -57,7 +57,7 @@ intra direct prin Postgres.
 1. Cont pe https://vercel.com cu GitHub, **Add New → Project**, alege repo-ul `appmaxing`.
 2. **Environment Variables**: copiaza din [`.env.vercel.example`](../.env.vercel.example) si completeaza:
    - `DATABASE_URL`, `DIRECT_DATABASE_URL`, `S3_*` de la Supabase
-   - `APP_PASSWORD`: codul de setup pentru primul cont (admin). Dupa deploy intri pe `/signup`, iti faci contul cu email + parola si pui `APP_PASSWORD` la "Setup code". Ceilalti isi fac singuri cont pe `/signup` si vad doar datele lor. Optional: `ADMIN_EMAILS`, `SIGNUPS_DISABLED=1`
+   - `APP_PASSWORD`: codul de setup pentru primul cont (admin). Dupa deploy intri pe `/signup`, iti faci contul cu email + parola si pui `APP_PASSWORD` la "Setup code". Ceilalti isi fac singuri cont pe `/signup` si vad doar datele lor. Optional: `ADMIN_EMAILS`, `SIGNUPS_DISABLED=1`, `ADMIN_VAULT_PASSWORD` (parola pentru paginile ascunse, vizibile doar adminului)
    - `APPMAXING_SECRET` si `MCP_TOKEN`: cate un sir din `openssl rand -hex 32`
    - `APP_URL`: adresa site-ului, ex. `https://appmaxing.vercel.app` (o afli dupa primul deploy, apoi Redeploy)
    - cheile Meta, daca ai facut deja aplicatia Meta

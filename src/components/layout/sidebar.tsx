@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  Bot, CalendarDays, ChevronsUpDown, Clapperboard, Film, LayoutDashboard, LayoutTemplate, Link2, ListChecks, LogOut, Package,
+  Bot, CalendarDays, ChevronsUpDown, Clapperboard, Film, LayoutDashboard, LayoutTemplate, Link2, ListChecks, LogOut,
   PenSquare, Rocket, Settings, Shield, Users, Layers,
 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
@@ -17,13 +17,12 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
       { href: "/", label: "Dashboard", icon: LayoutDashboard },
       { href: "/workspaces", label: "Workspaces", icon: Layers },
       { href: "/pages", label: "Pages", icon: Users },
-      { href: "/library", label: "Library", icon: Film },
+      { href: "/library", label: "Content", icon: Film },
     ],
   },
   {
     title: "Create",
     items: [
-      { href: "/products", label: "Products", icon: Package },
       { href: "/editor", label: "Editor", icon: Clapperboard },
       { href: "/templates", label: "Templates", icon: LayoutTemplate },
       { href: "/renders", label: "Renders", icon: Rocket },

@@ -33,6 +33,7 @@ export function StatusBadge({ status }: { status: string }) {
     published: ["ok", "Published"],
     failed: ["danger", "Failed"],
     partial: ["warn", "Partial"],
+    rendering: ["violet", "Rendering"],
   };
   const [tone, label] = map[status] ?? ["neutral", status];
   return <Badge tone={tone}>{label}</Badge>;

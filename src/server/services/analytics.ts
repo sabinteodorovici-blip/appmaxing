@@ -2,7 +2,7 @@
  * Statistici pentru dashboard, Pages si Workspaces. Calculate din programari (post_targets) si din cifrele
  * aduse din Meta (vizualizari, like-uri, comentarii, urmaritori). Totul e filtrat pe contul curent.
  */
-import { and, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { getDb, schema } from "../db/client";
 import { fileUrl } from "../config";
 import { localDayKey } from "@/lib/timezone";
@@ -304,4 +304,15 @@ export async function publishedCount() {
     .from(postTargets)
     .where(and(eq(postTargets.status, "published"), await ownedBy(postTargets.ownerId)));
   return r?.n ?? 0;
+}
+
+/** Urmaritorii pe zile (din sincronizarile cu Meta), ultimele `days` zile, chei YYYY-MM-DD (UTC). */
+export async function followerHistory(pageId: string, days = 30) {
+  const { pageStatsDaily } = schema;
+  const since = new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
+  return getDb()
+    .select({ day: pageStatsDaily.day, followers: pageStatsDaily.followers, reach: pageStatsDaily.reach })
+    .from(pageStatsDaily)
+    .where(and(eq(pageStatsDaily.pageId, pageId), gte(pageStatsDaily.day, since)))
+    .orderBy(asc(pageStatsDaily.day));
 }

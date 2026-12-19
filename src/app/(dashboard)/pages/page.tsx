@@ -5,6 +5,8 @@ import { countRemovedPages } from "@/server/services/pages";
 import { AddPageButton } from "@/components/pages/page-settings";
 import { ConnectCta, ParamSelect, RefreshStatsButton } from "@/components/analytics/actions";
 import { pageStats } from "@/server/services/analytics";
+import { vaultUnlocked } from "@/server/vault";
+import { me } from "@/server/services/users";
 import { listTemplates } from "@/server/services/templates";
 import { listWorkspaces } from "@/server/services/workspaces";
 import { compact } from "@/lib/utils";
@@ -18,7 +20,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
   const followers = pages.reduce((a, p) => a + (p.followers ?? 0), 0);
   const attention = pages.filter((p) => p.attention).length;
   const wsUsed = new Set(pages.map((p) => p.workspaceId).filter(Boolean)).size;
-  const opts = { templates: templates.map((t) => ({ id: t.id, name: t.name })), workspaces: workspaces.map((w) => ({ id: w.id, name: w.name })) };
+  const opts = { templates: templates.map((t) => ({ id: t.id, name: t.name, workspaceIds: t.workspaceIds })), workspaces: workspaces.map((w) => ({ id: w.id, name: w.name })) };
   return (
     <>
       <PageHeader
@@ -27,7 +29,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
         action={<>
           <ParamSelect name="days" value={String(days)} options={[{ value: "7", label: "Last 7 days" }, { value: "14", label: "Last 14 days" }, { value: "30", label: "Last 30 days" }]} className="h-8 w-auto text-[13px]" />
           <RefreshStatsButton />
-          <AddPageButton key={sp.add === "1" ? "add" : "list"} {...opts} openInitially={sp.add === "1"} />
+          <AddPageButton key={sp.add === "1" ? "add" : "list"} {...opts} openInitially={sp.add === "1"} canHide={await vaultUnlocked() && (await me())?.role === "admin"} />
         </>}
       />
       {sp.ok && (

@@ -5,6 +5,7 @@ import { listVideos } from "@/server/services/videos";
 import { effectiveWords } from "@/server/services/transcripts";
 import { listAssets } from "@/server/services/assets";
 import { fileUrl } from "@/server/config";
+import { listWorkspaces } from "@/server/services/workspaces";
 
 export default async function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,9 +21,10 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
       proxyUrl: fileUrl(v.proxyPath), thumbUrl: fileUrl(v.thumbPath), words: await effectiveWords(v.id),
     })),
   );
-  const logos = await listAssets("logo");
+  const [logos, workspaces] = await Promise.all([listAssets("logo"), listWorkspaces()]);
   return (
-    <TemplateEditor template={{ id: t.id, name: t.name, spec: t.spec, isDefault: t.isDefault }} samples={samples}
+    <TemplateEditor template={{ id: t.id, name: t.name, spec: t.spec, isDefault: t.isDefault, workspaceIds: t.workspaceIds }} samples={samples}
+      workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color }))}
       logos={logos.map((a) => ({ id: a.id, name: a.name, url: fileUrl(a.path)! }))} />
   );
 }

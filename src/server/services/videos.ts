@@ -149,6 +149,7 @@ export type VideoFilter = {
   source?: string;
   status?: "all" | "untranscribed" | "transcribed" | "edited" | "rendered";
   tag?: string;
+  workspaceId?: string; // "none" = fara workspace
 };
 
 export async function listVideos(f: VideoFilter = {}) {
@@ -160,6 +161,8 @@ export async function listVideos(f: VideoFilter = {}) {
   if (f.productId === "none") conds.push(isNull(videos.productId));
   else if (f.productId) conds.push(eq(videos.productId, f.productId));
   if (f.source) conds.push(eq(videos.source, f.source));
+  if (f.workspaceId === "none") conds.push(isNull(videos.workspaceId));
+  else if (f.workspaceId) conds.push(eq(videos.workspaceId, f.workspaceId));
   if (f.tag) conds.push(sql`${videos.tags} @> ${JSON.stringify([f.tag])}::jsonb`);
   // Subinterogari scrise explicit, cu nume de tabel complete (drizzle nu prefixeaza coloanele aici).
   const hasTranscript = sql<boolean>`exists(select 1 from transcripts t where t.video_id = "videos"."id")`;

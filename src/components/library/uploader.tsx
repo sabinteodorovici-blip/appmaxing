@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UploadCloud } from "lucide-react";
-import { uploadVideo } from "@/components/ui/api";
+import { api, uploadVideo } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
 import { Progress } from "@/components/ui/badge";
 import { Select } from "@/components/ui/form";
@@ -10,7 +10,9 @@ import { cn } from "@/lib/utils";
 
 type Item = { name: string; progress: number; state: "uploading" | "done" | "dup" | "error"; error?: string };
 
-export function Uploader({ products, defaultProductId }: { products: Array<{ id: string; name: string }>; defaultProductId?: string }) {
+export function Uploader({ products, defaultProductId, workspaceId, workspaceName }: {
+  products: Array<{ id: string; name: string }>; defaultProductId?: string; workspaceId?: string | null; workspaceName?: string | null;
+}) {
   const [items, setItems] = useState<Item[]>([]);
   const [drag, setDrag] = useState(false);
   const [productId, setProductId] = useState(defaultProductId ?? "");
@@ -36,6 +38,8 @@ export function Uploader({ products, defaultProductId }: { products: Array<{ id:
             const r = await uploadVideo(f, { productId, source }, (p) =>
               setItems((x) => x.map((it, j) => (j === idx ? { ...it, progress: p } : it))),
             );
+            // Clipurile urcate dintr-un workspace intra direct in el.
+            if (workspaceId && r.video?.id) await api("/api/content/media", { method: "POST", json: { videoIds: [r.video.id], workspaceId } }).catch(() => {});
             setItems((x) => x.map((it, j) => (j === idx ? { ...it, progress: 1, state: r.duplicate ? "dup" : "done" } : it)));
           } catch (e) {
             setItems((x) => x.map((it, j) => (j === idx ? { ...it, state: "error", error: (e as Error).message } : it)));
@@ -45,7 +49,7 @@ export function Uploader({ products, defaultProductId }: { products: Array<{ id:
       };
       await Promise.all([worker(), worker()]);
     },
-    [items.length, productId, source, router, toast],
+    [items.length, productId, source, router, toast, workspaceId],
   );
 
   return (
@@ -59,7 +63,7 @@ export function Uploader({ products, defaultProductId }: { products: Array<{ id:
           drag ? "border-volt bg-volt/5" : "border-border-strong hover:border-volt/50 hover:bg-card/50")}>
         <UploadCloud className={cn("h-8 w-8", drag ? "text-volt" : "text-muted")} />
         <div className="mt-3 font-medium">Drop videos here or click to choose</div>
-        <div className="mt-1 text-xs text-subtle">MP4, MOV, WEBM · as many as you like · duplicates are detected automatically</div>
+        <div className="mt-1 text-xs text-subtle">MP4, MOV, WEBM · as many as you like · duplicates are detected automatically{workspaceName ? ` · goes into ${workspaceName}` : ""}</div>
         <input ref={input} type="file" multiple accept="video/*" className="hidden" onChange={(e) => e.target.files && upload(e.target.files)} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
