@@ -13,7 +13,8 @@ bash scripts/setup-mac.sh
 ```
 
 Scriptul instaleaza `ffmpeg`, `whisper-cpp`, Node 22 si pnpm (doar ce lipseste),
-descarca modelul Whisper **large-v3-turbo** (~1.6 GB) in `models/`, creeaza `.env.local`
+descarca modelul Whisper **large-v3-turbo** (~1.6 GB) in `models/`, porneste Postgres local
+(baza `appmaxing`), creeaza `.env.local`
 si instaleaza dependintele.
 
 ## Pornire
@@ -80,14 +81,14 @@ src/server/services/   logica: videos, transcripts, edits, templates, pages, ren
 src/server/meta/       Meta: OAuth, conturi, token-uri criptate, Reels FB + IG, publisher
 src/server/publish/    contractul comun pentru publisher-i (folosit de scheduler)
 src/server/media/      ffprobe, ffmpeg, whisper, generare .ass, filter_complex (graph.ts)
-src/server/jobs/       coada in SQLite + handler-ele ingest / transcribe / render / publish
+src/server/jobs/       coada in Postgres + handler-ele ingest / transcribe / render / publish
 src/server/scheduler/  bucla care trimite postarile la publicare
 src/lib/               cod comun client + server: schema template (Zod), variante, crop, subtitrari
 src/server/mcp/        serverul MCP (tool-urile pentru Claude)
 worker/                procesul care ruleaza joburile
 mcp/                   pornirea serverului MCP pe stdio (scripts/mcp-stdio.sh)
 public/fonts/          fonturile folosite si in preview, si in randare (licenta OFL)
-data/  storage/  models/   create la rulare, nu intra in git
+storage/  models/   create la rulare, nu intra in git
 ```
 
 ## Configurare (`.env.local`)
@@ -99,7 +100,8 @@ data/  storage/  models/   create la rulare, nu intra in git
 | `WHISPER_MODEL` | `models/ggml-large-v3-turbo.bin` | alt model ggml, daca vrei |
 | `WHISPER_LANGUAGE` | `en` | limba videourilor |
 | `WHISPER_THREADS` | `8` | fire pentru Whisper |
-| `APPMAXING_DB`, `APPMAXING_STORAGE` | `data/appmaxing.db`, `storage` | unde stau datele |
+| `DATABASE_URL` | `postgres://localhost:5432/appmaxing` | baza Postgres (local sau Supabase) |
+| `STORAGE_DRIVER`, `APPMAXING_STORAGE` | `local`, `storage` | unde stau fisierele (`s3` = Supabase Storage / R2) |
 | `APPMAXING_PASSWORD` | gol | parola pentru interfata (obligatorie pe server) |
 | `MCP_TOKEN` | gol | activeaza MCP prin HTTP la `/api/mcp` |
 | `APP_URL` | `http://localhost:3000` | adresa aplicatiei; din ea se face redirect-ul OAuth Meta si linkurile din raspunsurile MCP |
@@ -239,9 +241,11 @@ pnpm lint
 - **Randarile stau "In coada"**: worker-ul nu ruleaza. Porneste cu `pnpm dev` (nu `pnpm dev:web`).
 - **Fontul arata altfel in fisierul final**: verifica sa folosesti unul din fonturile din
   `public/fonts`; numele trebuie sa fie identic in preview si in ffmpeg.
-- **Reset complet**: opreste aplicatia si sterge `data/` si `storage/`.
+- **Reset complet**: opreste aplicatia, `dropdb appmaxing && createdb appmaxing` si sterge `storage/`.
 
-## Mutarea pe server
+## Online (gratuit) sau pe server
 
-Exista `Dockerfile` + `docker-compose.yml` (web, worker, HTTPS automat cu Caddy). Pasii, backup,
-mutarea datelor de pe Mac si conectarea lui Claude la server: [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Gratuit**: site pe Vercel, baza + fisiere pe Supabase, Mac-ul ruleaza doar worker-ul
+  (`pnpm worker`). Pasii: [docs/DEPLOY.md](docs/DEPLOY.md).
+- **VPS propriu**: `Dockerfile` + `docker-compose.yml` (Postgres, web, worker, HTTPS cu Caddy):
+  [docs/DEPLOY-VPS.md](docs/DEPLOY-VPS.md).

@@ -37,8 +37,7 @@ RUN pnpm build
 # ---------- imaginea finala ----------
 FROM base AS runtime
 ENV NODE_ENV=production \
-    APPMAXING_DATA_DIR=/data \
-    APPMAXING_DB=/data/db/appmaxing.db \
+    STORAGE_DRIVER=local \
     APPMAXING_STORAGE=/data/storage \
     WHISPER_BIN=/usr/local/bin/whisper-cli \
     WHISPER_MODEL=/data/models/ggml-large-v3-turbo.bin \

@@ -2,7 +2,7 @@
 # Punctul de intrare al containerului: web | worker | mcp | shell
 set -euo pipefail
 cd /app
-mkdir -p /data/db /data/storage /data/models
+mkdir -p /data/storage /data/models
 
 model_check() {
   if [ ! -f "$WHISPER_MODEL" ]; then
@@ -19,7 +19,8 @@ model_check() {
 }
 
 case "${1:-web}" in
-  web)    exec node_modules/.bin/next start -p "${PORT:-3000}" ;;
+  web)    node_modules/.bin/tsx scripts/db-migrate.ts
+          exec node_modules/.bin/next start -p "${PORT:-3000}" ;;
   worker) model_check; exec node_modules/.bin/tsx worker/index.ts ;;
   mcp)    exec node_modules/.bin/tsx --tsconfig tsconfig.json mcp/index.ts ;;
   shell)  exec bash ;;

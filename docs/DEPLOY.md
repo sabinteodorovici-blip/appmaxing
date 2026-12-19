@@ -1,93 +1,136 @@
-# Mutarea AppMaxing pe server
+# AppMaxing online, gratuit: Vercel + Supabase + worker pe Mac
 
-Pe Mac totul merge local (`pnpm dev`). Cand vrei sa ruleze non-stop (programari, MCP de oriunde),
-muti aplicatia pe un server cu Docker. Aceeasi imagine contine interfata, worker-ul (ffmpeg +
-Whisper) si serverul MCP.
-
-## Ce server
-
-| Nevoie | Recomandare |
-| --- | --- |
-| 10-25 Pagini, cateva zeci de randari pe zi | 4 vCPU, 8 GB RAM, 160 GB SSD (ex. Hetzner CPX31 / CCX23, ~15-30 EUR/luna) |
-| Multe randari + transcrieri | 8 vCPU, 16 GB RAM |
-
-Whisper large-v3-turbo pe CPU transcrie un clip de 30 s in ~20-60 s, ok pentru short-form.
-Orice VPS cu Ubuntu 24.04 merge. Ai nevoie si de un domeniu (sau subdomeniu, ex. `app.brandul-tau.com`)
-cu un record `A` catre IP-ul serverului.
-
-## Instalare (o singura data)
-
-```bash
-# pe server, ca root
-curl -fsSL https://get.docker.com | sh
-git clone https://github.com/sabinteodorovici-blip/appmaxing.git /opt/appmaxing
-cd /opt/appmaxing
-cp deploy/env.server.example .env
-nano .env    # completeaza APPMAXING_PASSWORD, MCP_TOKEN (openssl rand -hex 32), APPMAXING_DOMAIN, APP_URL, cheile Meta, APPMAXING_SECRET
-docker compose --profile https up -d --build
+```
+ browser / telefon ──► Vercel (site Next.js, gratuit)
+                          │  login cu parola, API, MCP pentru Claude
+                          ▼
+                    Supabase (gratuit)
+                    ├─ Postgres: produse, videouri, edituri, coada de joburi, postari
+                    └─ Storage (bucket "appmaxing"): originale, proxy, thumbnail-uri, randari
+                          ▲
+                          │  ia joburile din coada, descarca/urca fisierele
+                    Mac-ul tau: pnpm worker (ffmpeg + Whisper + scheduler + publicare Meta)
 ```
 
-Prima pornire a worker-ului descarca modelul Whisper (~1.6 GB) in volumul de date.
-Urmaresti cu `docker compose logs -f worker`.
+De ce asa: ffmpeg, Whisper si randarile nu pot rula pe Vercel (functii scurte, fara GPU, fara
+binare mari). Worker-ul ramane pe Mac (M2 Pro e mai rapid decat orice server gratuit) si lucreaza
+cu aceeasi baza si acelasi storage ca site-ul. Daca Mac-ul e oprit, site-ul merge, iar joburile
+asteapta in coada; in sidebar apare "Worker oprit".
 
-Deschide `https://<domeniu>`: browserul cere parola (`APPMAXING_PASSWORD`, utilizator oricare).
+Alternativa pentru alt fel de site sau server: [DEPLOY-VPS.md](DEPLOY-VPS.md) (Docker, platit).
 
-## Ce ruleaza
+## Ce primesti gratuit si limitele
 
-| Serviciu | Rol |
-| --- | --- |
-| `web` | interfata + API + MCP prin HTTP (`/api/mcp`) |
-| `worker` | coada de joburi: import, Whisper, randari ffmpeg |
-| `caddy` | HTTPS automat (Let's Encrypt), upload-uri mari, timeouts lungi |
+| Serviciu | Plan gratuit | Ce inseamna pentru AppMaxing |
+| --- | --- | --- |
+| Supabase Postgres | 500 MB | ajunge pentru zeci de mii de videouri/postari (doar metadate) |
+| Supabase Storage | 1 GB total, max 50 MB pe fisier | ~100-200 clipuri short-form; vezi mai jos cum economisesti |
+| Supabase | proiectul se pune pe pauza dupa 7 zile fara activitate | worker-ul il tine activ; daca Mac-ul sta oprit o saptamana, dai "Restore" din dashboard |
+| Vercel Hobby | functii pana la 300 s, 100 GB transfer | suficient; Hobby e gandit pentru uz personal, necomercial |
 
-Toate datele (baza SQLite, videouri, randari, modelul Whisper) stau in volumul Docker `appmaxing-data`.
+Spatiu: setarile implicite pastreaza tot. Ca sa ramai sub 1 GB:
+- `RENDER_RETENTION_DAYS=14` in `.env.local` pe Mac: MP4-urile finale se sterg din cloud dupa 14 zile
+  (dupa ce s-au postat). Editul ramane si le poti randa din nou oricand.
+- Cand nu mai ajunge: **Cloudflare R2** are 10 GB gratuit si acelasi cod (doar alte `S3_*`).
 
-## Conectarea lui Claude la server
+## Pasii tai (o singura data, ~20 minute)
+
+### 1. Supabase
+
+1. Cont pe https://supabase.com, apoi **New project**: nume `appmaxing`, regiune **Central EU (Frankfurt)**,
+   o parola de baza de date (salveaz-o).
+2. **Connect** (sus): copiaza
+   - *Transaction pooler* (port **6543**) → `DATABASE_URL`
+   - *Session pooler* (port **5432**) → `DIRECT_DATABASE_URL`
+
+   Inlocuieste `[YOUR-PASSWORD]` cu parola de la pasul 1.
+3. **Storage** → **New bucket**: nume `appmaxing`, **Private** (nu public), limita de fisier 50 MB.
+4. **Storage** → **Settings** → **S3 Connection**: activeaza, copiaza *Endpoint* si *Region*,
+   apoi **New access key** → `S3_ACCESS_KEY_ID` si `S3_SECRET_ACCESS_KEY`.
+
+Tabelele le creeaza aplicatia singura (migrari la build si la pornirea worker-ului). Toate au
+Row Level Security pornit fara reguli, deci API-ul public Supabase nu vede nimic; aplicatia
+intra direct prin Postgres.
+
+### 2. Vercel
+
+1. Cont pe https://vercel.com cu GitHub, **Add New → Project**, alege repo-ul `appmaxing`.
+2. **Environment Variables**: copiaza din [`.env.vercel.example`](../.env.vercel.example) si completeaza:
+   - `DATABASE_URL`, `DIRECT_DATABASE_URL`, `S3_*` de la Supabase
+   - `APP_PASSWORD`: parola cu care intri pe site (obligatoriu)
+   - `APPMAXING_SECRET` si `MCP_TOKEN`: cate un sir din `openssl rand -hex 32`
+   - `APP_URL`: adresa site-ului, ex. `https://appmaxing.vercel.app` (o afli dupa primul deploy, apoi Redeploy)
+   - cheile Meta, daca ai facut deja aplicatia Meta
+3. **Deploy**. `vercel.json` seteaza build-ul (`pnpm vercel-build` = migrari + `next build`) si regiunea
+   `fra1` (Frankfurt, langa Supabase).
+4. In aplicatia Meta, adauga `https://<site>/api/meta/callback` la *Valid OAuth Redirect URIs*.
+
+### 3. Mac-ul (worker-ul)
 
 ```bash
-claude mcp add --transport http appmaxing https://<domeniu>/api/mcp \
+bash scripts/setup-mac.sh     # o data: ffmpeg, Whisper, Postgres local, dependinte
+```
+
+In `.env.local` comenteaza blocul local si pune valorile de cloud (aceleasi ca pe Vercel):
+
+```bash
+DATABASE_URL=...6543...          # transaction pooler
+DIRECT_DATABASE_URL=...5432...   # session pooler (pentru migrari)
+STORAGE_DRIVER=s3
+S3_ENDPOINT=... S3_REGION=... S3_BUCKET=appmaxing S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=...
+APPMAXING_SECRET=...             # IDENTIC cu cel de pe Vercel (cripteaza token-urile Meta)
+APP_URL=https://<site>
+PUBLISHER_MODE=mock              # live cand vrei sa publice pe bune
+```
+
+Apoi doar worker-ul (site-ul e pe Vercel):
+
+```bash
+pnpm worker
+```
+
+Worker-ul aplica migrarile, trimite un semnal de viata la 30 s, ruleaza scheduler-ul la 15 s,
+publica pe Meta, si tine o copie locala a fisierelor in `storage/` (stearsa automat dupa
+`CACHE_RETENTION_DAYS`, implicit 7 zile).
+
+Pornire automata la login (optional): **System Settings → General → Login Items** cu un script
+`cd ~/appmaxing && pnpm worker`, sau `pm2 start "pnpm worker" --name appmaxing && pm2 save`.
+
+### 4. Datele vechi de pe Mac
+
+Daca ai lucrat deja local cu versiunea pe SQLite (`data/appmaxing.db`):
+
+```bash
+pnpm db:import-sqlite -- --upload-files
+```
+
+Copiaza produsele, videourile, transcrierile, editurile, randarile, template-urile, logo-urile si Paginile in Supabase si urca
+fisierele in bucket. Poti rula de mai multe ori: ce exista deja nu se dubleaza.
+
+### 5. Claude (MCP)
+
+```bash
+claude mcp add --transport http appmaxing https://<site>/api/mcp \
   --header "Authorization: Bearer <MCP_TOKEN>"
 ```
 
-Pe server Claude nu poate citi fisiere de pe calculatorul tau: la `import_video` / `produce_video`
-da linkul direct de download al videoului (ex. din Higgsfield), iar serverul il descarca.
+## Cum functioneaza upload-ul
 
-## Mutarea datelor de pe Mac
+Vercel accepta maxim 4.5 MB intr-o cerere, asa ca browserul urca videoul **direct in Supabase
+Storage** printr-un link semnat (valabil cateva minute), apoi anunta site-ul. Duplicatele se
+recunosc dupa amprenta SHA-256 calculata in browser, inainte de upload. Fisierele se vad tot
+prin linkuri semnate; bucket-ul ramane privat.
 
-```bash
-# pe Mac, cu aplicatia oprita
-tar czf appmaxing-data.tgz data storage
-scp appmaxing-data.tgz root@<server>:/opt/appmaxing/
+## Probleme frecvente
 
-# pe server
-cd /opt/appmaxing
-docker compose stop
-docker run --rm -v appmaxing_appmaxing-data:/data -v "$PWD":/in ubuntu:24.04 bash -c \
-  "mkdir -p /data/db /data/storage && tar xzf /in/appmaxing-data.tgz -C /tmp && cp /tmp/data/appmaxing.db* /data/db/ && cp -r /tmp/storage/. /data/storage/"
-docker compose --profile https up -d
-```
+- **"Worker oprit" in sidebar**: porneste `pnpm worker` pe Mac. Joburile asteapta in coada.
+- **Build-ul pe Vercel pica la migrari**: verifica `DIRECT_DATABASE_URL` (portul 5432, parola corecta).
+- **"prepared statement already exists"**: `DATABASE_URL` trebuie sa fie pe portul 6543; aplicatia
+  dezactiveaza deja prepared statements.
+- **Upload refuzat peste 50 MB**: limita planului gratuit Supabase. Exporta clipul mai mic sau treci pe R2.
+- **Site-ul nu raspunde dupa o pauza lunga**: proiectul Supabase s-a pus pe pauza; **Restore project**.
+- **Token-urile Meta nu merg pe worker**: `APPMAXING_SECRET` difera intre Vercel si Mac.
 
-## Actualizare
+## Lucru doar local (fara cloud)
 
-```bash
-cd /opt/appmaxing && git pull && docker compose --profile https up -d --build
-```
-
-Migrarile bazei de date ruleaza singure la pornire.
-
-## Backup
-
-```bash
-# zilnic, din cron: baza + fisierele generate (fara originale si model, care sunt mari)
-docker run --rm -v appmaxing_appmaxing-data:/data -v /root/backups:/out ubuntu:24.04 \
-  tar czf /out/appmaxing-$(date +%F).tgz /data/db /data/storage/transcripts
-```
-
-Pentru siguranta completa, copiaza si `/data/storage/originals` pe un storage extern (ex. Hetzner Storage Box, S3/R2).
-
-## Mai departe
-
-- **Postgres + storage S3/R2**: cand vrei mai multe servere sau worker-e separate. Codul acceseaza
-  baza doar prin Drizzle si fisierele doar prin `src/server/config.ts`, deci trecerea e locala.
-- **Worker pe alt calculator**: acelasi `docker compose` cu doar serviciul `worker`, legat la aceeasi
-  baza si acelasi storage (dupa trecerea pe Postgres + S3).
+Nu schimba nimic in `.env.local` (Postgres local + folderul `storage/`) si ruleaza `pnpm dev`.
