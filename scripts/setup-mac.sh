@@ -13,6 +13,11 @@ fi
 say "Instalez ffmpeg, whisper-cpp si Node 22 (daca lipsesc)"
 brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg
 brew list whisper-cpp >/dev/null 2>&1 || brew install whisper-cpp
+brew list postgresql@17 >/dev/null 2>&1 || brew install postgresql@17
+brew services start postgresql@17 >/dev/null 2>&1 || true
+PG_BIN="$(brew --prefix postgresql@17)/bin"
+for _ in 1 2 3 4 5 6 7 8 9 10; do "$PG_BIN/pg_isready" -q && break; sleep 1; done
+"$PG_BIN/psql" -lqt 2>/dev/null | cut -d '|' -f 1 | grep -qw appmaxing || "$PG_BIN/createdb" appmaxing
 if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   brew install node@22
   brew link --overwrite --force node@22
@@ -44,8 +49,15 @@ if [ ! -f .env.local ]; then
   sed -i '' "s|^WHISPER_BIN=.*|WHISPER_BIN=$WHISPER_BIN|" .env.local
 fi
 
+# Cheia cu care se cripteaza token-urile Meta. Se genereaza o singura data; nu o schimba dupa ce conectezi conturi.
+if ! grep -q "^APPMAXING_SECRET=." .env.local; then
+  say "Generez cheia de criptare pentru token-uri"
+  sed -i '' '/^APPMAXING_SECRET=/d' .env.local
+  echo "APPMAXING_SECRET=$(openssl rand -hex 32)" >> .env.local
+fi
+
 say "Instalez dependintele"
 pnpm install
 
-mkdir -p data storage
+mkdir -p storage
 say "Gata. Porneste aplicatia cu:  pnpm dev   apoi deschide http://localhost:3000"

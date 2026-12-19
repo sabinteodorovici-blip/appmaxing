@@ -1,0 +1,62 @@
+# Pornire pe server:  cp deploy/env.server.example .env  (completeaza), apoi  docker compose up -d --build
+# Baza Postgres sta in volumul "pgdata"; videourile, randarile si modelul Whisper in "appmaxing-data".
+# Varianta gratuita (Vercel + Supabase, worker pe Mac) nu foloseste Docker: vezi docs/DEPLOY.md.
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: appmaxing
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-appmaxing}
+      POSTGRES_DB: appmaxing
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appmaxing"]
+      interval: 5s
+      retries: 10
+
+  web:
+    build: .
+    image: appmaxing:latest
+    command: web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://appmaxing:${POSTGRES_PASSWORD:-appmaxing}@db:5432/appmaxing
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:3000:3000" # in spatele lui Caddy (HTTPS); vezi docs/DEPLOY.md
+    volumes:
+      - appmaxing-data:/data
+
+  worker:
+    build: .
+    image: appmaxing:latest
+    command: worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://appmaxing:${POSTGRES_PASSWORD:-appmaxing}@db:5432/appmaxing
+    depends_on: [web]
+    volumes:
+      - appmaxing-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    profiles: ["https"]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - APPMAXING_DOMAIN=${APPMAXING_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  pgdata:
+  appmaxing-data:
+  caddy-data:

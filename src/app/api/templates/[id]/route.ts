@@ -5,7 +5,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_: Request, { params }: Ctx) {
   return handle(async () => {
-    const t = getTemplate((await params).id);
+    const t = await getTemplate((await params).id);
     return t ? ok(t) : err("Template inexistent", 404);
   });
 }
@@ -14,7 +14,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 export async function DELETE(_: Request, { params }: Ctx) {
   return handle(async () => {
-    deleteTemplate((await params).id);
+    await deleteTemplate((await params).id);
     return ok({ ok: true });
   });
 }

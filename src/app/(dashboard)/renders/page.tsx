@@ -4,11 +4,12 @@ import { listRenders } from "@/server/services/renders";
 
 export const metadata = { title: "Randari" };
 
-export default function RendersPage() {
+export default async function RendersPage() {
+  const initial = await listRenders({ limit: 300 });
   return (
     <>
-      <PageHeader title="Randari" subtitle="Coada de randare si fisierele finale. Fisierele stau in storage/renders." />
-      <AllRenders initial={listRenders({ limit: 300 })} />
+      <PageHeader title="Randari" subtitle="Coada de randare si fisierele finale. Fisierele se descarca de aici." />
+      <AllRenders initial={initial} />
     </>
   );
 }

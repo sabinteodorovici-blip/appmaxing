@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, Film, Home, LayoutTemplate, Package, Rocket, Users } from "lucide-react";
+import { Bot, CalendarDays, Clapperboard, Film, Home, LayoutTemplate, Link2, ListChecks, Package, PenSquare, Rocket, Users } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
@@ -13,11 +13,16 @@ const NAV = [
   { href: "/templates", label: "Template-uri", icon: LayoutTemplate },
   { href: "/pages", label: "Pagini", icon: Users },
   { href: "/renders", label: "Randari", icon: Rocket },
+  { href: "/composer", label: "Composer", icon: PenSquare },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/posts", label: "Postari", icon: ListChecks },
+  { href: "/connections", label: "Conectari Meta", icon: Link2 },
+  { href: "/mcp", label: "Server MCP", icon: Bot },
 ];
 
-const SOON = ["Calendar", "Composer", "Conectari Meta", "Server MCP"];
+const SOON: string[] = [];
 
-export function Sidebar() {
+export function Sidebar({ cloud = false }: { cloud?: boolean }) {
   const path = usePathname();
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-bg/70 px-3 py-5 backdrop-blur md:flex">
@@ -37,7 +42,7 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <div className="mt-8 px-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">In curand</div>
+      {SOON.length > 0 && <div className="mt-8 px-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">In curand</div>}
       <div className="mt-2 flex flex-col gap-0.5">
         {SOON.map((s) => (
           <div key={s} className="flex items-center justify-between rounded-lg px-3 py-1.5 text-[13px] text-subtle">
@@ -46,8 +51,17 @@ export function Sidebar() {
         ))}
       </div>
       <div className="mt-auto rounded-xl border border-border bg-card/60 p-3 text-xs text-muted">
-        <div className="font-semibold text-fg">Faza 1 · local</div>
-        Ruleaza pe Mac-ul tau. Fisierele stau in <span className="font-mono text-fg/80">storage/</span>.
+        {cloud ? (
+          <>
+            <div className="font-semibold text-fg">Cloud · Supabase</div>
+            Baza si fisierele sunt in cloud. Randarile ruleaza pe worker (Mac-ul tau).
+          </>
+        ) : (
+          <>
+            <div className="font-semibold text-fg">Local</div>
+            Ruleaza pe Mac-ul tau. Fisierele stau in <span className="font-mono text-fg/80">storage/</span>.
+          </>
+        )}
       </div>
     </aside>
   );

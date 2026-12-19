@@ -9,6 +9,6 @@ export async function GET() {
 export async function POST(req: Request) {
   return handle(async () => {
     const b = await body<{ name?: string; spec?: unknown }>(req);
-    return ok(createTemplate(b.name?.trim() || "Template nou", b.spec ?? getDefaultTemplate().spec), { status: 201 });
+    return ok(createTemplate(b.name?.trim() || "Template nou", b.spec ?? (await getDefaultTemplate()).spec), { status: 201 });
   });
 }

@@ -1,4 +1,5 @@
 import { Sidebar } from "@/components/layout/sidebar";
+import { config } from "@/server/config";
 import { JobsIndicator } from "@/components/layout/jobs-indicator";
 import { ToastProvider } from "@/components/ui/toast";
 
@@ -8,7 +9,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <ToastProvider>
       <div className="flex min-h-screen">
-        <Sidebar />
+        <Sidebar cloud={config.storageDriver === "s3"} />
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-4 border-b border-border bg-bg/70 px-6 backdrop-blur">
             <JobsIndicator />

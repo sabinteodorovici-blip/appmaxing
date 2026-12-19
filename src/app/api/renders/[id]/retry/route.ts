@@ -3,7 +3,7 @@ import { retryRender } from "@/server/services/renders";
 
 export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
-    retryRender((await params).id);
+    await retryRender((await params).id);
     return ok({ ok: true });
   });
 }

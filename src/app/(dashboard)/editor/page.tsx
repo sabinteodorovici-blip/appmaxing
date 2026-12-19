@@ -11,9 +11,9 @@ import { formatDuration, timeAgo } from "@/lib/utils";
 
 export const metadata = { title: "Editor" };
 
-export default function EditorIndex() {
-  const edits = listEdits();
-  const fresh = listVideos({ status: "transcribed" }).filter((v) => v.editCount === 0 && v.status === "ready").slice(0, 6);
+export default async function EditorIndex() {
+  const edits = await listEdits();
+  const fresh = (await listVideos({ status: "transcribed" })).filter((v) => v.editCount === 0 && v.status === "ready").slice(0, 6);
   return (
     <>
       <PageHeader title="Editor" subtitle="Editurile tale. Fiecare edit poate genera cate o varianta pentru fiecare Pagina." />

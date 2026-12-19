@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
 import type { JobType } from "@/lib/types";
@@ -6,90 +6,103 @@ import type { JobType } from "@/lib/types";
 const { jobs } = schema;
 export type Job = typeof jobs.$inferSelect;
 
-export function enqueue(type: JobType, refId: string, payload: Record<string, unknown> = {}, priority = 5) {
-  const db = getDb();
+export async function enqueue(type: JobType, refId: string, payload: Record<string, unknown> = {}, priority = 5) {
   const id = newId("job");
-  db.insert(jobs).values({ id, type, refId, payload, priority }).run();
+  await getDb().insert(jobs).values({ id, type, refId, payload, priority });
   return id;
 }
 
-/** Ia urmatorul job din coada, atomic (un singur worker il primeste). */
-export function claimNext(types?: JobType[]): Job | null {
+/**
+ * Ia urmatorul job din coada, atomic: FOR UPDATE SKIP LOCKED garanteaza ca doi workeri
+ * (ex. Mac-ul si un server) nu primesc niciodata acelasi job.
+ */
+export async function claimNext(types?: JobType[]): Promise<Job | null> {
   const db = getDb();
-  const typeFilter = types?.length ? `AND type IN (${types.map((t) => `'${t}'`).join(",")})` : "";
-  const row = db.$client
-    .prepare(
-      `UPDATE jobs SET status='running', locked_at=?, attempts=attempts+1
-       WHERE id = (SELECT id FROM jobs WHERE status='queued' ${typeFilter} ORDER BY priority ASC, created_at ASC LIMIT 1)
-       RETURNING *`,
-    )
-    .get(Date.now()) as Record<string, unknown> | undefined;
-  if (!row) return null;
-  return db.select().from(jobs).where(eq(jobs.id, row.id as string)).get() ?? null;
+  const next = db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.status, "queued"), types?.length ? inArray(jobs.type, types) : undefined))
+    .orderBy(jobs.priority, jobs.createdAt)
+    .limit(1)
+    .for("update", { skipLocked: true });
+  const [row] = await db
+    .update(jobs)
+    .set({ status: "running", lockedAt: Date.now(), attempts: sql`${jobs.attempts} + 1` })
+    .where(inArray(jobs.id, next))
+    .returning();
+  return row ?? null;
 }
 
-export function setProgress(id: string, progress: number) {
-  getDb().update(jobs).set({ progress }).where(eq(jobs.id, id)).run();
+export async function setProgress(id: string, progress: number) {
+  await getDb().update(jobs).set({ progress, lockedAt: Date.now() }).where(eq(jobs.id, id));
 }
 
-export function finish(id: string) {
-  getDb().update(jobs).set({ status: "done", progress: 1, finishedAt: Date.now(), error: null }).where(eq(jobs.id, id)).run();
+export async function finish(id: string) {
+  await getDb()
+    .update(jobs)
+    .set({ status: "done", progress: 1, finishedAt: Date.now(), error: null })
+    .where(eq(jobs.id, id));
 }
 
-export function fail(job: Job, error: string) {
+export async function fail(job: Job, error: string) {
   const retry = job.attempts < job.maxAttempts;
-  getDb()
+  await getDb()
     .update(jobs)
     .set({ status: retry ? "queued" : "error", error, finishedAt: retry ? null : Date.now() })
-    .where(eq(jobs.id, job.id))
-    .run();
+    .where(eq(jobs.id, job.id));
   return retry;
 }
 
-export function isCanceled(id: string) {
-  const r = getDb().select({ s: jobs.status }).from(jobs).where(eq(jobs.id, id)).get();
+export async function isCanceled(id: string) {
+  const [r] = await getDb().select({ s: jobs.status }).from(jobs).where(eq(jobs.id, id)).limit(1);
   return r?.s === "canceled";
 }
 
-export function cancelByRef(refId: string) {
-  getDb()
+export async function cancelByRef(refId: string) {
+  await getDb()
     .update(jobs)
     .set({ status: "canceled", finishedAt: Date.now() })
-    .where(and(eq(jobs.refId, refId), inArray(jobs.status, ["queued", "running"])))
-    .run();
+    .where(and(eq(jobs.refId, refId), inArray(jobs.status, ["queued", "running"])));
 }
 
-/** La pornirea worker-ului: joburile ramase "running" dupa un crash revin in coada. */
-export function recoverStale() {
-  return getDb().update(jobs).set({ status: "queued", lockedAt: null }).where(eq(jobs.status, "running")).run().changes;
+/**
+ * La pornirea worker-ului: joburile ramase "running" dupa un crash revin in coada.
+ * Cu mai multi workeri, reluam doar joburile fara semn de viata de `staleMs`
+ * (worker-ul actualizeaza locked_at la fiecare progres).
+ */
+export async function recoverStale(staleMs = 0) {
+  const rows = await getDb()
+    .update(jobs)
+    .set({ status: "queued", lockedAt: null })
+    .where(and(eq(jobs.status, "running"), staleMs ? lt(jobs.lockedAt, Date.now() - staleMs) : undefined))
+    .returning({ id: jobs.id });
+  return rows.length;
 }
 
-export function activeJobs() {
+export async function activeJobs() {
   return getDb()
     .select()
     .from(jobs)
     .where(inArray(jobs.status, ["queued", "running"]))
-    .orderBy(jobs.priority, jobs.createdAt)
-    .all();
+    .orderBy(jobs.priority, jobs.createdAt);
 }
 
-export function recentJobs(limit = 50) {
-  return getDb().select().from(jobs).orderBy(desc(jobs.createdAt)).limit(limit).all();
+export async function recentJobs(limit = 50) {
+  return getDb().select().from(jobs).orderBy(desc(jobs.createdAt)).limit(limit);
 }
 
-export function latestJobFor(refId: string, type: JobType) {
-  return getDb()
+export async function latestJobFor(refId: string, type: JobType) {
+  const [row] = await getDb()
     .select()
     .from(jobs)
     .where(and(eq(jobs.refId, refId), eq(jobs.type, type)))
     .orderBy(desc(jobs.createdAt))
-    .limit(1)
-    .get();
+    .limit(1);
+  return row ?? null;
 }
 
-export function pruneFinished(olderThanMs = 7 * 86400_000) {
-  getDb()
+export async function pruneFinished(olderThanMs = 7 * 86400_000) {
+  await getDb()
     .delete(jobs)
-    .where(and(inArray(jobs.status, ["done", "canceled"]), sql`${jobs.finishedAt} < ${Date.now() - olderThanMs}`))
-    .run();
+    .where(and(inArray(jobs.status, ["done", "canceled"]), lt(jobs.finishedAt, Date.now() - olderThanMs)));
 }

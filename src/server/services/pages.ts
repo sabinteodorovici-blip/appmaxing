@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
+import { isValidTimezone } from "@/lib/timezone";
 
 const { pages } = schema;
 export type Page = typeof pages.$inferSelect;
@@ -14,36 +15,49 @@ export const pageInput = z.object({
   hookPool: z.array(z.string().max(200)).max(100).default([]),
   allowMirror: z.boolean().default(false),
   active: z.boolean().default(true),
+  postsPerDay: z.number().int().min(1).max(50).default(3),
+  minGapMinutes: z.number().int().min(5).max(1440).default(150),
+  activeFrom: z.number().int().min(0).max(1439).default(480),
+  activeTo: z.number().int().min(1).max(1440).default(1320),
+  timezone: z.string().refine(isValidTimezone, "fus orar invalid").default("Europe/Bucharest"),
+  hashtags: z.array(z.string().max(80)).max(30).default([]),
 });
 
-export function listPages(onlyActive = false) {
-  const rows = getDb().select().from(pages).orderBy(asc(pages.createdAt)).all();
+/** Pagina fara token, pentru UI si API. Token-ul nu iese niciodata din server. */
+export function publicPage(p: Page) {
+  const { accessTokenEnc, ...rest } = p;
+  return { ...rest, connected: !!accessTokenEnc && !!p.externalId && p.tokenStatus === "ok" };
+}
+export type PublicPage = ReturnType<typeof publicPage>;
+
+export async function listPages(onlyActive = false) {
+  const rows = await getDb().select().from(pages).orderBy(asc(pages.createdAt));
   return onlyActive ? rows.filter((p) => p.active) : rows;
 }
 
-export function getPage(id: string) {
-  return getDb().select().from(pages).where(eq(pages.id, id)).get() ?? null;
+export async function getPage(id: string) {
+  const [row] = await getDb().select().from(pages).where(eq(pages.id, id)).limit(1);
+  return row ?? null;
 }
 
-export function createPage(input: z.input<typeof pageInput>) {
+export async function createPage(input: z.input<typeof pageInput>) {
   const data = pageInput.parse(input);
   const id = newId("pg");
-  getDb()
+  await getDb()
     .insert(pages)
-    .values({ id, ...data, variantSalt: crypto.randomUUID().slice(0, 8) })
-    .run();
-  return getPage(id)!;
+    .values({ id, ...data, variantSalt: crypto.randomUUID().slice(0, 8) });
+  return (await getPage(id))!;
 }
 
-export function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean }) {
+export async function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean }) {
   const { regenerateSalt, ...rest } = input;
   const data = pageInput.partial().parse(rest);
   const patch: Partial<Page> = { ...data };
   if (regenerateSalt) patch.variantSalt = crypto.randomUUID().slice(0, 8);
-  getDb().update(pages).set(patch).where(eq(pages.id, id)).run();
+  if (Object.keys(patch).length) await getDb().update(pages).set(patch).where(eq(pages.id, id));
   return getPage(id);
 }
 
-export function deletePage(id: string) {
-  getDb().delete(pages).where(eq(pages.id, id)).run();
+export async function deletePage(id: string) {
+  await getDb().delete(pages).where(eq(pages.id, id));
 }

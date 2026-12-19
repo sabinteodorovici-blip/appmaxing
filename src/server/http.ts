@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
-export function ok<T>(data: T, init?: ResponseInit) {
-  return NextResponse.json(data, init);
+/** Raspuns JSON. Primeste direct si promisiuni (functiile din services sunt async). */
+export async function ok<T>(data: T | Promise<T>, init?: ResponseInit) {
+  return NextResponse.json(await data, init);
 }
 
 export function err(message: string, status = 400) {

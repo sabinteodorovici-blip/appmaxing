@@ -21,6 +21,7 @@ export function LibraryFilters({ products, tags }: { products: Array<{ id: strin
       </div>
       <Select value={sp.get("productId") ?? ""} onChange={(e) => set("productId", e.target.value)} className="h-9 w-48">
         <option value="">Toate produsele</option>
+        <option value="none">Fara produs</option>
         {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </Select>
       <Select value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)} className="h-9 w-44">

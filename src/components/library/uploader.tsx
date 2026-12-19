@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UploadCloud } from "lucide-react";
-import { uploadFile } from "@/components/ui/api";
+import { uploadVideo } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
 import { Progress } from "@/components/ui/badge";
 import { Select } from "@/components/ui/form";
@@ -32,12 +32,10 @@ export function Uploader({ products, defaultProductId }: { products: Array<{ id:
           const i = next++;
           const f = list[i];
           const idx = start + i;
-          const qs = new URLSearchParams({ filename: f.name, source });
-          if (productId) qs.set("productId", productId);
           try {
-            const r = (await uploadFile(`/api/videos/upload?${qs}`, f, (p) =>
+            const r = await uploadVideo(f, { productId, source }, (p) =>
               setItems((x) => x.map((it, j) => (j === idx ? { ...it, progress: p } : it))),
-            )) as { duplicate: boolean };
+            );
             setItems((x) => x.map((it, j) => (j === idx ? { ...it, progress: 1, state: r.duplicate ? "dup" : "done" } : it)));
           } catch (e) {
             setItems((x) => x.map((it, j) => (j === idx ? { ...it, state: "error", error: (e as Error).message } : it)));

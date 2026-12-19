@@ -1,0 +1,177 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button, LinkButton } from "@/components/ui/button";
+import { Segmented, Select } from "@/components/ui/form";
+import { api } from "@/components/ui/api";
+import { useToast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
+import { fmtTime, STATUS_COLOR, type TargetRow } from "./common";
+import { TargetPanel } from "./target-panel";
+
+type View = "month" | "week";
+const WEEKDAYS = ["Lun", "Mar", "Mie", "Joi", "Vin", "Sam", "Dum"];
+
+function startOfDay(d: Date) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+function startOfWeek(d: Date) {
+  const s = startOfDay(d);
+  const dow = (s.getDay() + 6) % 7; // luni = 0
+  return new Date(s.getFullYear(), s.getMonth(), s.getDate() - dow);
+}
+function addDays(d: Date, n: number) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const when = (r: TargetRow) => r.target.publishedAt ?? r.target.scheduledAt ?? 0;
+
+export function CalendarView({ pages }: { pages: Array<{ id: string; name: string }> }) {
+  const toast = useToast();
+  const [view, setView] = useState<View>("week");
+  const [anchor, setAnchor] = useState(() => new Date());
+  const [pageId, setPageId] = useState("");
+  const [rows, setRows] = useState<TargetRow[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
+
+  const range = useMemo(() => {
+    if (view === "week") {
+      const from = startOfWeek(anchor);
+      return { from, days: Array.from({ length: 7 }, (_, i) => addDays(from, i)) };
+    }
+    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+    const from = startOfWeek(first);
+    return { from, days: Array.from({ length: 42 }, (_, i) => addDays(from, i)) };
+  }, [view, anchor]);
+
+  const load = useCallback(async () => {
+    const from = range.days[0].getTime();
+    const to = addDays(range.days[range.days.length - 1], 1).getTime();
+    try {
+      setRows(await api<TargetRow[]>(`/api/calendar?from=${from}&to=${to}${pageId ? `&pageId=${pageId}` : ""}`));
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  }, [range, pageId, toast]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+    const t = setInterval(load, 15_000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const byDay = useMemo(() => {
+    const m = new Map<string, TargetRow[]>();
+    for (const r of rows) {
+      const k = key(new Date(when(r)));
+      m.set(k, [...(m.get(k) ?? []), r]);
+    }
+    for (const list of m.values()) list.sort((a, b) => when(a) - when(b));
+    return m;
+  }, [rows]);
+
+  const move = (dir: number) =>
+    setAnchor((a) => (view === "week" ? addDays(a, 7 * dir) : new Date(a.getFullYear(), a.getMonth() + dir, 1)));
+
+  /** Drag & drop: muta in ziua noua, pastrand ora. */
+  const drop = async (targetId: string, day: Date) => {
+    const r = rows.find((x) => x.target.id === targetId);
+    if (!r?.target.scheduledAt) return;
+    const old = new Date(r.target.scheduledAt);
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), old.getHours(), old.getMinutes(), old.getSeconds()).getTime();
+    if (at === r.target.scheduledAt) return;
+    if (at < new Date().getTime()) return toast("Nu poti muta in trecut", "error");
+    try {
+      const res = await api<{ warnings: string[] }>(`/api/targets/${targetId}`, { method: "PATCH", json: { action: "reschedule", at } });
+      toast(res.warnings.length ? `Mutat, dar: ${res.warnings.join("; ")}` : "Mutat", res.warnings.length ? "error" : "ok");
+      load();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
+  const title =
+    view === "week"
+      ? `${range.days[0].toLocaleDateString("ro-RO", { day: "numeric", month: "short" })} - ${range.days[6].toLocaleDateString("ro-RO", { day: "numeric", month: "short", year: "numeric" })}`
+      : anchor.toLocaleDateString("ro-RO", { month: "long", year: "numeric" });
+  const today = key(new Date());
+  const openRow = rows.find((r) => r.target.id === open);
+  const counts = rows.reduce<Record<string, number>>((a, r) => ((a[r.target.status] = (a[r.target.status] ?? 0) + 1), a), {});
+
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1">
+          <Button size="icon" variant="secondary" onClick={() => move(-1)}><ChevronLeft className="h-4 w-4" /></Button>
+          <Button size="icon" variant="secondary" onClick={() => move(1)}><ChevronRight className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" onClick={() => setAnchor(new Date())}>Azi</Button>
+        </div>
+        <h2 className="font-display text-lg font-semibold capitalize">{title}</h2>
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <div className="hidden gap-3 text-xs text-muted lg:flex">
+            {["scheduled", "published", "failed"].map((s) => (
+              <span key={s} className="flex items-center gap-1.5"><span className={cn("h-2.5 w-2.5 rounded-sm border", STATUS_COLOR[s])} />{{ scheduled: "programate", published: "publicate", failed: "esuate" }[s]} {counts[s] ?? 0}</span>
+            ))}
+          </div>
+          <Select value={pageId} onChange={(e) => setPageId(e.target.value)} className="h-9 w-48 text-[13px]">
+            <option value="">Toate Paginile</option>
+            {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+          <Segmented value={view} onChange={setView} options={[{ value: "week", label: "Saptamana" }, { value: "month", label: "Luna" }]} />
+          <LinkButton href="/composer" variant="primary" size="sm"><Plus className="h-4 w-4" /> Postare</LinkButton>
+        </div>
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="grid grid-cols-7 border-b border-border bg-bg-soft/60">
+          {WEEKDAYS.map((d) => <div key={d} className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{d}</div>)}
+        </div>
+        <div className="grid grid-cols-7">
+          {range.days.map((d) => {
+            const k = key(d);
+            const list = byDay.get(k) ?? [];
+            const outside = view === "month" && d.getMonth() !== anchor.getMonth();
+            const max = view === "month" ? 4 : 999;
+            return (
+              <div key={k}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(k); }}
+                onDragLeave={() => setDragOver((x) => (x === k ? null : x))}
+                onDrop={(e) => { e.preventDefault(); setDragOver(null); drop(e.dataTransfer.getData("text/plain"), d); }}
+                className={cn("border-b border-r border-border p-1.5 transition-colors [&:nth-child(7n)]:border-r-0",
+                  view === "week" ? "min-h-[560px]" : "min-h-[120px]", outside && "bg-bg-soft/40", dragOver === k && "bg-volt/5")}>
+                <div className={cn("mb-1 flex items-center justify-between px-1 text-xs", outside ? "text-subtle" : "text-muted")}>
+                  <span className={cn(k === today && "rounded-md bg-volt px-1.5 font-semibold text-[#0E0F14]")}>{d.getDate()}</span>
+                  {list.length > 0 && <span className="text-[10px] text-subtle">{list.length}</span>}
+                </div>
+                <div className="space-y-1">
+                  {list.slice(0, max).map((r) => (
+                    <button key={r.target.id} draggable={r.target.status === "scheduled" || r.target.status === "draft"}
+                      onDragStart={(e) => e.dataTransfer.setData("text/plain", r.target.id)}
+                      onClick={() => setOpen(r.target.id)}
+                      className={cn("flex w-full items-center gap-1.5 rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight transition hover:brightness-125", STATUS_COLOR[r.target.status])}>
+                      {view === "week" && r.videoThumbUrl && <img src={r.videoThumbUrl} alt="" className="h-7 w-4 shrink-0 rounded-sm object-cover" />}
+                      <span className="min-w-0 flex-1">
+                        <span className="block tabular-nums opacity-80">{fmtTime(when(r))}</span>
+                        <span className="block truncate text-fg/90">{r.pageName}</span>
+                        {view === "week" && <span className="block truncate text-[10px] opacity-60">{r.postTitle}</span>}
+                      </span>
+                    </button>
+                  ))}
+                  {list.length > max && (
+                    <button onClick={() => { setAnchor(d); setView("week"); }} className="w-full px-1 text-left text-[11px] text-subtle hover:text-fg">+{list.length - max} altele</button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+      <p className="mt-3 text-xs text-subtle">Trage o postare programata in alta zi ca s-o muti (pastreaza ora). Orele sunt in fusul tau orar.</p>
+
+      {openRow && <TargetPanel key={openRow.target.id + openRow.target.status + openRow.target.scheduledAt} row={openRow} onClose={() => setOpen(null)} onChanged={load} />}
+    </>
+  );
+}

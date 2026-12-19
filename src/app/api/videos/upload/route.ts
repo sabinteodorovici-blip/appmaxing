@@ -1,9 +1,11 @@
 import { handle, ok, err } from "@/server/http";
+import { isAuthorized, unauthorized } from "@/server/auth";
 import { streamRequestToTemp } from "@/server/upload";
 import { importVideoFile } from "@/server/services/videos";
 
 /** PUT /api/videos/upload?filename=x.mp4&productId=...&source=upload  (corp = fisierul brut) */
 export async function PUT(req: Request) {
+  if (!(await isAuthorized(req))) return unauthorized();
   return handle(async () => {
     const u = new URL(req.url);
     const filename = u.searchParams.get("filename");
