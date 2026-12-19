@@ -23,6 +23,13 @@ export const pageInput = z.object({
   hashtags: z.array(z.string().max(80)).max(30).default([]),
 });
 
+/** Pagina fara token, pentru UI si API. Token-ul nu iese niciodata din server. */
+export function publicPage(p: Page) {
+  const { accessTokenEnc, ...rest } = p;
+  return { ...rest, connected: !!accessTokenEnc && !!p.externalId && p.tokenStatus === "ok" };
+}
+export type PublicPage = ReturnType<typeof publicPage>;
+
 export function listPages(onlyActive = false) {
   const rows = getDb().select().from(pages).orderBy(asc(pages.createdAt)).all();
   return onlyActive ? rows.filter((p) => p.active) : rows;
