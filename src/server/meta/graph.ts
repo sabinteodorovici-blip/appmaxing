@@ -54,7 +54,7 @@ async function parse<T>(res: Response): Promise<T> {
   }
   const e = (data as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string; fbtrace_id?: string } }).error;
   if (!res.ok || e) {
-    const msg = e?.error_user_msg || e?.message || `Eroare Meta ${res.status}`;
+    const msg = e?.error_user_msg || e?.message || `Meta error ${res.status}`;
     throw new MetaError(msg, { code: e?.code, subcode: e?.error_subcode, status: res.status, fbtraceId: e?.fbtrace_id });
   }
   return data as T;
@@ -121,10 +121,10 @@ export async function graphGetAll<T>(path: string, params: Params, token: string
 
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) return reject(new Error("Anulat"));
+    if (signal?.aborted) return reject(new Error("Canceled"));
     const t = setTimeout(resolve, ms);
     signal?.addEventListener("abort", () => {
       clearTimeout(t);
-      reject(new Error("Anulat"));
+      reject(new Error("Canceled"));
     }, { once: true });
   });

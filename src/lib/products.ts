@@ -1,10 +1,10 @@
 /** Etichete comune client + server pentru produse. */
 export const PRODUCT_STATUS_LABEL: Record<string, string> = {
-  active: "Activ",
-  testing: "In test",
-  winner: "Castigator",
-  paused: "Pus pe pauza",
-  archived: "Arhivat",
+  active: "Active",
+  testing: "Testing",
+  winner: "Winner",
+  paused: "Paused",
+  archived: "Archived",
 };
 
 export const PRODUCT_STATUS_TONE: Record<string, "neutral" | "volt" | "violet" | "danger" | "warn" | "ok"> = {

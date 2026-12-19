@@ -40,23 +40,23 @@ export function JobsIndicator() {
     return (
       <span
         className="flex items-center gap-2 rounded-full border border-warn/40 bg-warn/10 px-3 py-1 text-xs text-warn"
-        title="Porneste worker-ul pe Mac (pnpm worker) ca importurile, transcrierile si randarile sa ruleze."
+        title="Start the worker (pnpm worker) so imports, transcriptions and renders can run."
       >
-        <span className="h-2 w-2 rounded-full bg-warn" /> Worker oprit{jobs.length ? ` · ${jobs.length} in asteptare` : ""}
+        <span className="h-2 w-2 rounded-full bg-warn" /> Worker offline{jobs.length ? ` · ${jobs.length} waiting` : ""}
       </span>
     );
   if (!jobs.length)
     return (
       <span className="flex items-center gap-2 text-xs text-subtle" title={worker?.name ? `Worker: ${worker.name}` : undefined}>
-        <span className="h-2 w-2 rounded-full bg-ok/80" /> Worker liber
+        <span className="h-2 w-2 rounded-full bg-ok/80" /> Worker idle
       </span>
     );
-  const label: Record<string, string> = { ingest: "import", transcribe: "transcriere", render: "randare" };
+  const label: Record<string, string> = { ingest: "import", transcribe: "transcription", render: "render" };
   return (
     <Link href="/renders" className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted hover:text-fg">
       <Loader2 className="h-3.5 w-3.5 animate-spin text-volt" />
-      {running.length ? `${running.length} ${label[running[0].type] ?? running[0].type} in lucru` : "In asteptare"}
-      {jobs.length > running.length && <span className="text-subtle">+{jobs.length - running.length} in coada</span>}
+      {running.length ? `${running.length} ${label[running[0].type] ?? running[0].type} running` : "Waiting"}
+      {jobs.length > running.length && <span className="text-subtle">+{jobs.length - running.length} queued</span>}
     </Link>
   );
 }

@@ -5,7 +5,7 @@ import { listPages, publicPage } from "@/server/services/pages";
 import { listRenders } from "@/server/services/renders";
 import { metaConfig, metaConfigured } from "@/server/config";
 
-export const metadata = { title: "Conectari Meta" };
+export const metadata = { title: "Connections" };
 
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -17,8 +17,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader
-        title="Conectari Meta"
-        subtitle="Paginile Facebook si conturile Instagram pe care AppMaxing publica Reels. Token-urile stau criptate in baza de date si nu ajung niciodata in browser."
+        title="Connections"
+        subtitle="The Facebook and Instagram logins AppMaxing uses to publish Reels. Tokens are stored encrypted and never reach the browser."
       />
       <Connections
         flash={{ ok: sp.ok ?? null, error: sp.error ?? null, fb: sp.fb ?? null, ig: sp.ig ?? null, created: sp.created ?? null, linked: sp.linked ?? null }}

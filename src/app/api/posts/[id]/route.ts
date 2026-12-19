@@ -6,7 +6,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_: Request, { params }: Ctx) {
   return handle(async () => {
     const p = (await getPost((await params).id));
-    return p ? ok(p) : err("Postare inexistenta", 404);
+    return p ? ok(p) : err("Post not found", 404);
   });
 }
 export async function PATCH(req: Request, { params }: Ctx) {

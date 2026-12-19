@@ -44,7 +44,7 @@ export function TranscriptEditor({ videoId, words: initial, edited, videoSelecto
     try {
       await api(`/api/videos/${videoId}/transcript`, { method: "PUT", json: { words } });
       setDirty(false);
-      toast("Transcript salvat. Randarile noi folosesc textul corectat.");
+      toast("Transcript saved. New renders use the corrected text.");
       router.refresh();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -52,27 +52,27 @@ export function TranscriptEditor({ videoId, words: initial, edited, videoSelecto
   };
 
   const reset = async () => {
-    if (!confirm("Renunti la corecturi si revii la textul Whisper?")) return;
+    if (!confirm("Drop your corrections and go back to the Whisper text?")) return;
     await api(`/api/videos/${videoId}/transcript`, { method: "PUT", json: { words: null } });
     router.refresh();
     location.reload();
   };
 
   const retranscribe = async () => {
-    if (!confirm("Rulez Whisper din nou? Corecturile manuale se pierd.")) return;
+    if (!confirm("Run Whisper again? Manual corrections are lost.")) return;
     await api(`/api/videos/${videoId}/transcribe`, { method: "POST" });
-    toast("Transcriere pornita");
+    toast("Transcription started");
     router.refresh();
   };
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted">Click = sari la cuvant · dublu click = corecteaza · gol = sterge</p>
+        <p className="text-xs text-muted">Click = jump to word · double click = edit · empty = delete</p>
         <div className="flex gap-2">
-          <Button size="sm" variant="ghost" onClick={retranscribe}><Wand2 className="h-3.5 w-3.5" /> Retranscrie</Button>
-          {edited && <Button size="sm" variant="ghost" onClick={reset}><RotateCcw className="h-3.5 w-3.5" /> Textul original</Button>}
-          <Button size="sm" variant="primary" onClick={save} disabled={!dirty}>Salveaza corecturile</Button>
+          <Button size="sm" variant="ghost" onClick={retranscribe}><Wand2 className="h-3.5 w-3.5" /> Transcribe again</Button>
+          {edited && <Button size="sm" variant="ghost" onClick={reset}><RotateCcw className="h-3.5 w-3.5" /> Original text</Button>}
+          <Button size="sm" variant="primary" onClick={save} disabled={!dirty}>Save corrections</Button>
         </div>
       </div>
       <div className="max-h-[420px] overflow-y-auto rounded-lg border border-border bg-bg-soft p-4 leading-9">
@@ -93,7 +93,7 @@ export function TranscriptEditor({ videoId, words: initial, edited, videoSelecto
               className={cn("mx-0.5 rounded px-1 py-0.5 text-[15px] transition",
                 i === current ? "bg-volt text-[#0E0F14]" : "hover:bg-card-hover",
                 !w.text.trim() && "line-through opacity-40")}>
-              {w.text || "(sters)"}
+              {w.text || "(deleted)"}
             </button>
           ),
         )}

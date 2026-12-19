@@ -58,16 +58,16 @@ export function run(cmd: string, args: string[], opts: RunOptions = {}): Promise
     child.on("error", (e: NodeJS.ErrnoException) => {
       opts.signal?.removeEventListener("abort", onAbort);
       if (e.code === "ENOENT") {
-        reject(new CommandError(`Programul "${cmd}" nu a fost gasit. Ruleaza scripts/setup-mac.sh.`, null, ""));
+        reject(new CommandError(`Program "${cmd}" not found. Run scripts/setup-mac.sh.`, null, ""));
       } else reject(e);
     });
     child.on("close", (code) => {
       opts.signal?.removeEventListener("abort", onAbort);
-      if (opts.signal?.aborted) return reject(new CommandError("Anulat", code, err));
+      if (opts.signal?.aborted) return reject(new CommandError("Canceled", code, err));
       if (code === 0) resolve(out);
       else {
         const tail = err.trim().split("\n").slice(-8).join("\n");
-        reject(new CommandError(`${cmd} a esuat (cod ${code}): ${tail}`, code, err));
+        reject(new CommandError(`${cmd} failed (code ${code}): ${tail}`, code, err));
       }
     });
   });

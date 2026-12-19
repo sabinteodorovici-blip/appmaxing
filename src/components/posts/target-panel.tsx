@@ -23,7 +23,7 @@ export function TargetPanel({ row, onClose, onChanged }: { row: TargetRow; onClo
     setBusy(true);
     try {
       const res = await api<{ warnings?: string[] }>(`/api/targets/${t.id}`, { method: "PATCH", json });
-      if (res.warnings?.length) toast(`Mutat, dar: ${res.warnings.join("; ")}`, "error");
+      if (res.warnings?.length) toast(`Moved, but: ${res.warnings.join("; ")}`, "error");
       else toast(msg);
       onChanged();
     } catch (e) {
@@ -54,19 +54,19 @@ export function TargetPanel({ row, onClose, onChanged }: { row: TargetRow; onClo
             ) : null}
           </div>
           <div className="space-y-2 text-sm">
-            <div className="flex items-center gap-2"><StatusBadge status={t.status} />{row.renderStatus && row.renderStatus !== "done" && <span className="text-xs text-subtle">randare: {row.renderStatus}</span>}</div>
+            <div className="flex items-center gap-2"><StatusBadge status={t.status} />{row.renderStatus && row.renderStatus !== "done" && <span className="text-xs text-subtle">render: {row.renderStatus}</span>}</div>
             <div>
               <div className="text-fg">{t.publishedAt ? fmtDateTime(t.publishedAt) : fmtDateTime(t.scheduledAt)}</div>
               <div className="text-xs text-subtle">
-                {t.publishedAt ? "publicat" : t.scheduledAt ? relativeIn(t.scheduledAt) : "fara ora"}
-                {local && ` · ${local} la Pagina`}
+                {t.publishedAt ? "published" : t.scheduledAt ? relativeIn(t.scheduledAt) : "no time set"}
+                {local && ` · ${local} Page time`}
               </div>
             </div>
-            {t.attempts > 0 && <div className="text-xs text-subtle">{t.attempts} incercari{t.publisher && ` · ${t.publisher}`}</div>}
+            {t.attempts > 0 && <div className="text-xs text-subtle">{t.attempts} attempts{t.publisher && ` · ${t.publisher}`}</div>}
             {t.externalId && (
               <div className="text-xs text-muted">
                 ID: <span className="font-mono">{t.externalId}</span>
-                {t.externalUrl && <a href={t.externalUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 text-volt hover:underline">deschide <ExternalLink className="h-3 w-3" /></a>}
+                {t.externalUrl && <a href={t.externalUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 text-volt hover:underline">open <ExternalLink className="h-3 w-3" /></a>}
               </div>
             )}
           </div>
@@ -76,22 +76,22 @@ export function TargetPanel({ row, onClose, onChanged }: { row: TargetRow; onClo
         {!locked && (
           <>
             <div>
-              <Field label="Muta la">
+              <Field label="Move to">
                 <div className="flex gap-2">
                   <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-                  <Button variant="secondary" disabled={busy} onClick={() => { const at = fromLocalInput(when); if (at) act({ action: "reschedule", at }, "Reprogramat"); }}>
+                  <Button variant="secondary" disabled={busy} onClick={() => { const at = fromLocalInput(when); if (at) act({ action: "reschedule", at }, "Rescheduled"); }}>
                     <CalendarClock className="h-4 w-4" /> Muta
                   </Button>
                 </div>
               </Field>
-              <button className="mt-2 inline-flex items-center gap-1.5 text-xs text-volt hover:underline" disabled={busy} onClick={() => act({ action: "auto" }, "Mutat la urmatorul loc liber")}>
+              <button className="mt-2 inline-flex items-center gap-1.5 text-xs text-volt hover:underline" disabled={busy} onClick={() => act({ action: "auto" }, "Moved to the next free slot")}>
                 <Wand2 className="h-3.5 w-3.5" /> Urmatorul loc liber care respecta regulile
               </button>
             </div>
-            <Field label="Caption pentru aceasta Pagina">
+            <Field label="Caption for this Page">
               <Textarea rows={6} value={caption} onChange={(e) => setCaption(e.target.value)} />
             </Field>
-            {caption !== t.caption && <Button size="sm" variant="secondary" disabled={busy} onClick={() => act({ action: "caption", caption }, "Caption salvat")}>Salveaza caption</Button>}
+            {caption !== t.caption && <Button size="sm" variant="secondary" disabled={busy} onClick={() => act({ action: "caption", caption }, "Caption saved")}>Save caption</Button>}
           </>
         )}
         {locked && <div className="whitespace-pre-wrap rounded-lg border border-border bg-bg-soft p-3 text-[13px] text-muted">{t.caption}</div>}
@@ -99,13 +99,13 @@ export function TargetPanel({ row, onClose, onChanged }: { row: TargetRow; onClo
       {!locked && (
         <div className="flex flex-wrap gap-2 border-t border-border p-4">
           {(t.status === "failed" || t.status === "canceled") && (
-            <Button variant="primary" disabled={busy} onClick={() => act({ action: "retry" }, "Reprogramat")}><RotateCw className="h-4 w-4" /> Reincearca</Button>
+            <Button variant="primary" disabled={busy} onClick={() => act({ action: "retry" }, "Rescheduled")}><RotateCw className="h-4 w-4" /> Retry</Button>
           )}
           {(t.status === "scheduled" || t.status === "draft") && (
-            <Button variant="primary" disabled={busy} onClick={() => act({ action: "publish-now" }, "Intra in coada de publicare")}><Send className="h-4 w-4" /> Publica acum</Button>
+            <Button variant="primary" disabled={busy} onClick={() => act({ action: "publish-now" }, "Queued for publishing")}><Send className="h-4 w-4" /> Publish now</Button>
           )}
           {t.status !== "canceled" && (
-            <Button variant="danger" disabled={busy} onClick={() => act({ action: "cancel" }, "Anulat")}><Ban className="h-4 w-4" /> Anuleaza</Button>
+            <Button variant="danger" disabled={busy} onClick={() => act({ action: "cancel" }, "Canceled")}><Ban className="h-4 w-4" /> Cancel</Button>
           )}
         </div>
       )}

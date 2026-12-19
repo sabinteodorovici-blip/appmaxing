@@ -1,17 +1,55 @@
-import { PageHeader } from "@/components/ui/card";
-import { PagesManager } from "@/components/templates/pages-manager";
-import { listPages, publicPage } from "@/server/services/pages";
+import { CheckCircle2, CircleAlert, Users } from "lucide-react";
+import { PageHeader, EmptyState } from "@/components/ui/card";
+import { PagesTable } from "@/components/pages/pages-table";
+import { AddPageButton } from "@/components/pages/page-settings";
+import { ConnectCta, ParamSelect, RefreshStatsButton } from "@/components/analytics/actions";
+import { pageStats } from "@/server/services/analytics";
 import { listTemplates } from "@/server/services/templates";
+import { listWorkspaces } from "@/server/services/workspaces";
+import { compact } from "@/lib/utils";
 
-export const metadata = { title: "Pagini" };
+export const metadata = { title: "Pages" };
 
-export default async function PagesPage() {
-  const [rows, templates] = await Promise.all([listPages(), listTemplates()]);
-  const pages = rows.map(publicPage);
+export default async function PagesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const days = [7, 14, 30].includes(Number(sp.days)) ? Number(sp.days) : 7;
+  const [pages, templates, workspaces] = await Promise.all([pageStats({ days }), listTemplates(), listWorkspaces()]);
+  const followers = pages.reduce((a, p) => a + (p.followers ?? 0), 0);
+  const attention = pages.filter((p) => p.attention).length;
+  const wsUsed = new Set(pages.map((p) => p.workspaceId).filter(Boolean)).size;
+  const opts = { templates: templates.map((t) => ({ id: t.id, name: t.name })), workspaces: workspaces.map((w) => ({ id: w.id, name: w.name })) };
   return (
     <>
-      <PageHeader title="Pagini" subtitle={`${pages.filter((p) => p.active).length} active · fiecare primeste o varianta unica a fiecarui video. Paginile Facebook si Instagram se adauga automat din Conectari Meta.`} />
-      <PagesManager pages={pages} templates={templates.map((t) => ({ id: t.id, name: t.name }))} />
+      <PageHeader
+        title="Pages"
+        subtitle={`${pages.length} Pages across ${wsUsed} workspaces with ${compact(followers)} followers. ${attention} need attention.`}
+        action={<>
+          <ParamSelect name="days" value={String(days)} options={[{ value: "7", label: "Last 7 days" }, { value: "14", label: "Last 14 days" }, { value: "30", label: "Last 30 days" }]} className="h-8 w-auto text-[13px]" />
+          <RefreshStatsButton />
+          <AddPageButton key={sp.add === "1" ? "add" : "list"} {...opts} openInitially={sp.add === "1"} />
+        </>}
+      />
+      {sp.ok && (
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-ok/30 bg-ok/5 px-4 py-3 text-sm">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ok" />
+          <div>
+            <div className="font-medium">Connected {sp.ok}</div>
+            <div className="text-muted">{sp.fb ?? 0} Facebook Pages and {sp.ig ?? 0} Instagram accounts. {sp.created ?? 0} new.</div>
+          </div>
+        </div>
+      )}
+      {sp.error && (
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {sp.error}
+        </div>
+      )}
+      {pages.length === 0 ? (
+        <EmptyState icon={<Users className="h-5 w-5" />} title="No Pages yet"
+          text="Connect a Facebook or Instagram account and every Page you allow shows up here with its posts, views and followers."
+          action={<ConnectCta />} />
+      ) : (
+        <PagesTable pages={pages} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color }))} days={days} defaultGroup={sp.group === "1"} />
+      )}
     </>
   );
 }

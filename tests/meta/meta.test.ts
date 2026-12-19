@@ -140,7 +140,7 @@ describe("Meta: conectare si publicare", async () => {
     expect(decrypt(enc)).toBe("EAAB-secret");
     const parts = enc.split(":");
     parts[3] = Buffer.from("altceva").toString("base64");
-    expect(() => decrypt(parts.join(":"))).toThrow(/decriptat/);
+    expect(() => decrypt(parts.join(":"))).toThrow(/decrypted/);
   });
 
   it("construieste URL-ul de login cu permisiunile si redirect-ul corect", async () => {
@@ -263,7 +263,7 @@ describe("Meta: conectare si publicare", async () => {
     const e1 = await publishToMeta((await req(p2.id))).catch((e) => e);
     expect(e1).toBeInstanceOf(PublishError);
     expect(e1.retryable).toBe(false);
-    expect(e1.message).toMatch(/Reconecteaza/);
+    expect(e1.message).toMatch(/Reconnect/);
     expect((await getPage(p2.id))!.tokenStatus).toBe("invalid");
 
     // limita de apeluri -> reincearca mai tarziu
@@ -283,12 +283,12 @@ describe("Meta: conectare si publicare", async () => {
     state.fbStatusPolls = 10;
     const e4 = await publishToMeta((await req((await byExt("facebook", "P1")).id))).catch((e) => e);
     expect(e4.retryable).toBe(false);
-    expect(e4.message).toMatch(/dublez/);
+    expect(e4.message).toMatch(/duplicate/);
     state.finishError = null;
 
     // fisier lipsa
     const e5 = await publishToMeta((await req((await byExt("facebook", "P1")).id, { videoFile: path.join(tmp, "nu-exista.mp4") }))).catch((e) => e);
-    expect(e5.message).toMatch(/lipseste/);
+    expect(e5.message).toMatch(/not found/);
   });
 
   it("deconectarea pastreaza Paginile, fara token", async () => {

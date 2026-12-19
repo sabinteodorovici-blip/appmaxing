@@ -22,10 +22,10 @@ export async function handleRender({ job, signal, progress }: JobContext) {
   const [r] = await db.select().from(renders).where(eq(renders.id, id)).limit(1);
   if (!r || r.status === "canceled") return;
   const [edit] = await db.select().from(edits).where(eq(edits.id, r.editId)).limit(1);
-  if (!edit) throw new Error("Editul a fost sters");
+  if (!edit) throw new Error("The edit was deleted");
   const [video] = await db.select().from(videos).where(eq(videos.id, edit.videoId)).limit(1);
-  if (!video) throw new Error("Videoul a fost sters");
-  if (video.status !== "ready") throw new Error("Videoul nu e inca importat complet");
+  if (!video) throw new Error("The video was deleted");
+  if (video.status !== "ready") throw new Error("The video hasn't finished importing yet");
 
   await db.update(renders).set({ status: "running", progress: 0, error: null }).where(eq(renders.id, id));
 

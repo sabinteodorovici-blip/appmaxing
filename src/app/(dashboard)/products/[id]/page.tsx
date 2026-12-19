@@ -35,7 +35,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <AutoRefresh active={videos.some((v) => v.status === "importing")} />
-      <Link href="/products" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /> Produse</Link>
+      <Link href="/products" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /> Products</Link>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-3">
@@ -44,25 +44,25 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             {[product.category, product.sku, price].filter(Boolean).join(" · ")}
-            {product.url && <a href={product.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-volt hover:underline">magazin <ExternalLink className="h-3 w-3" /></a>}
+            {product.url && <a href={product.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-volt hover:underline">store <ExternalLink className="h-3 w-3" /></a>}
             {product.tags.map((t) => <Badge key={t}>#{t}</Badge>)}
           </div>
         </div>
         <DeleteProduct id={id} />
       </div>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Videouri" value={product.videoCount} />
-        <Stat label="Pregatite" value={product.readyCount} />
-        <Stat label="Edituri" value={product.editCount} />
-        <Stat label="Randari gata" value={product.renderCount} />
+        <Stat label="Videos" value={product.videoCount} />
+        <Stat label="Ready" value={product.readyCount} />
+        <Stat label="Edits" value={product.editCount} />
+        <Stat label="Finished renders" value={product.renderCount} />
       </div>
       <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
         <Card>
-          <CardHeader title="Detalii produs" />
+          <CardHeader title="Product details" />
           <div className="p-5"><ProductForm product={product} categories={categories.map((c) => c.name)} /></div>
         </Card>
         <Card>
-          <CardHeader title={`Videouri (${videos.length})`} subtitle="Selecteaza mai multe ca sa le muti la alt produs sau sa le pui taguri." />
+          <CardHeader title={`Videos (${videos.length})`} subtitle="Select several to move them to another product or tag them." />
           <div className="p-5">
             <Uploader products={products} defaultProductId={id} />
             <div className="mt-5"><VideoGrid videos={grid} products={products} compact /></div>

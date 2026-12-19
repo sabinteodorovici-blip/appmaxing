@@ -12,7 +12,7 @@ import { productOptions } from "@/server/services/products";
 import { fileUrl } from "@/server/config";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Biblioteca" };
+export const metadata = { title: "Library" };
 
 export default async function LibraryPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -55,12 +55,12 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
     <>
       <AutoRefresh active={busy} />
       <PageHeader
-        title="Biblioteca video"
-        subtitle={`${videos.length} videouri · import, proxy si transcriere automate`}
+        title="Video library"
+        subtitle={`${videos.length} videos · automatic import, preview and transcription`}
         action={
           <div className="flex rounded-lg border border-border bg-card p-0.5">
-            <Link href={viewHref()} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px]", !byProduct ? "bg-card-hover text-fg" : "text-muted hover:text-fg")}><LayoutGrid className="h-3.5 w-3.5" /> Grila</Link>
-            <Link href={viewHref("products")} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px]", byProduct ? "bg-card-hover text-fg" : "text-muted hover:text-fg")}><Rows3 className="h-3.5 w-3.5" /> Pe produse</Link>
+            <Link href={viewHref()} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px]", !byProduct ? "bg-card-hover text-fg" : "text-muted hover:text-fg")}><LayoutGrid className="h-3.5 w-3.5" /> Grid</Link>
+            <Link href={viewHref("products")} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px]", byProduct ? "bg-card-hover text-fg" : "text-muted hover:text-fg")}><Rows3 className="h-3.5 w-3.5" /> By product</Link>
           </div>
         }
       />
@@ -71,7 +71,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
         </Suspense>
       </div>
       {videos.length === 0 ? (
-        <EmptyState icon={<Film className="h-5 w-5" />} title="Niciun video gasit" text="Importa clipuri sau schimba filtrele." />
+        <EmptyState icon={<Film className="h-5 w-5" />} title="No videos found" text="Import clips or change the filters." />
       ) : byProduct ? (
         <div className="space-y-10">
           {[...groups.entries()]
@@ -83,7 +83,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                   {pid ? (
                     <Link href={`/products/${pid}`} className="font-display text-[15px] font-semibold hover:text-volt">{productName.get(pid)}</Link>
                   ) : (
-                    <span className="font-display text-[15px] font-semibold text-muted">Fara produs</span>
+                    <span className="font-display text-[15px] font-semibold text-muted">No product</span>
                   )}
                   <Badge>{vids.length}</Badge>
                 </div>

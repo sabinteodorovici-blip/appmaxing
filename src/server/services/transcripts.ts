@@ -3,10 +3,19 @@ import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { enqueue, latestJobFor } from "../jobs/queue";
 import type { Word } from "@/lib/types";
+import { currentUid } from "../scope";
+import { getVideo } from "./videos";
+
+/** In site, transcrierea se vede doar daca videoul e al contului curent. */
+async function visible(videoId: string) {
+  if ((await currentUid()) === null) return true;
+  return !!(await getVideo(videoId));
+}
 
 const { transcripts } = schema;
 
 export async function getTranscript(videoId: string) {
+  if (!(await visible(videoId))) return null;
   const [row] = await getDb().select().from(transcripts).where(eq(transcripts.videoId, videoId)).limit(1);
   return row ?? null;
 }
@@ -23,6 +32,7 @@ export const wordsInput = z.array(
 );
 
 export async function saveEditedWords(videoId: string, words: Word[] | null) {
+  if (!(await visible(videoId))) return null;
   const parsed = words ? wordsInput.parse(words).filter((w) => w.text.trim()) : null;
   await getDb()
     .update(transcripts)
@@ -32,6 +42,7 @@ export async function saveEditedWords(videoId: string, words: Word[] | null) {
 }
 
 export async function requestTranscription(videoId: string) {
+  if (!(await visible(videoId))) throw new Error("Video not found");
   const last = await latestJobFor(videoId, "transcribe");
   if (last && (last.status === "queued" || last.status === "running")) return last.id;
   return enqueue("transcribe", videoId, {}, 3);

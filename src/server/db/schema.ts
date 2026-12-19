@@ -1,4 +1,4 @@
-import { pgTable, text, integer, doublePrecision, bigint, boolean, jsonb, index } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, doublePrecision, bigint, boolean, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 import type { TemplateSpec, EditOverrides, HookItem } from "@/lib/template-schema";
 import type { Word } from "@/lib/types";
 import type { VariantParams } from "@/lib/variant";
@@ -6,9 +6,38 @@ import type { VariantParams } from "@/lib/variant";
 const now = () => Date.now();
 /** Timestamp in milisecunde (ca in versiunea SQLite), bigint in Postgres, number in TS. */
 const ms = (name: string) => bigint(name, { mode: "number" });
+/** Contul (clientul) caruia ii apartine randul. Null doar pentru datele vechi, revendicate de admin la creare. */
+const owner = () => text("owner_id");
+
+/** Conturile aplicatiei. Primul cont creat (sau cele din ADMIN_EMAILS) e admin. */
+export const users = pgTable("users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(), // lowercase
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role").notNull().default("user"), // admin | user
+  status: text("status").notNull().default("active"), // active | disabled
+  lastLoginAt: ms("last_login_at"),
+  createdAt: ms("created_at").notNull().$defaultFn(now),
+});
+
+/** Spatii de lucru (clienti / branduri) care grupeaza Paginile. */
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: text("id").primaryKey(),
+    ownerId: owner(),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("#b8ff3c"),
+    notes: text("notes"),
+    createdAt: ms("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("workspaces_owner_idx").on(t.ownerId)],
+);
 
 export const products = pgTable("products", {
   id: text("id").primaryKey(),
+    ownerId: owner(),
   name: text("name").notNull(),
   sku: text("sku"),
   url: text("url"),
@@ -30,6 +59,7 @@ export const videos = pgTable(
   "videos",
   {
     id: text("id").primaryKey(),
+    ownerId: owner(),
     productId: text("product_id").references(() => products.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     source: text("source").notNull().default("upload"), // upload | higgsfield | other
@@ -68,6 +98,7 @@ export const transcripts = pgTable("transcripts", {
 
 export const templates = pgTable("templates", {
   id: text("id").primaryKey(),
+    ownerId: owner(),
   name: text("name").notNull(),
   spec: jsonb("spec").$type<TemplateSpec>().notNull(),
   version: integer("version").notNull().default(1),
@@ -79,7 +110,8 @@ export const templates = pgTable("templates", {
 /** Un cont Facebook conectat prin OAuth (al tau sau al unui membru din familie, ca tester). */
 export const metaAccounts = pgTable("meta_accounts", {
   id: text("id").primaryKey(),
-  fbUserId: text("fb_user_id").notNull().unique(),
+    ownerId: owner(),
+  fbUserId: text("fb_user_id").notNull(),
   name: text("name").notNull(),
   label: text("label"),
   userTokenEnc: text("user_token_enc").notNull(),
@@ -90,10 +122,11 @@ export const metaAccounts = pgTable("meta_accounts", {
   lastSyncAt: ms("last_sync_at"),
   createdAt: ms("created_at").notNull().$defaultFn(now),
   updatedAt: ms("updated_at").notNull().$defaultFn(now),
-});
+}, (t) => [uniqueIndex("meta_accounts_owner_fb_idx").on(t.ownerId, t.fbUserId)]);
 
 export const pages = pgTable("pages", {
   id: text("id").primaryKey(),
+    ownerId: owner(),
   name: text("name").notNull(),
   platform: text("platform").notNull().default("facebook"), // facebook | instagram | youtube | tiktok
   handle: text("handle"),
@@ -117,11 +150,19 @@ export const pages = pgTable("pages", {
   linkedPageId: text("linked_page_id"), // pentru IG: Pagina FB de care e legat contul
   tokenStatus: text("token_status").notNull().default("none"), // none | ok | invalid | no_permission | missing
   connectedAt: ms("connected_at"),
+  workspaceId: text("workspace_id").references(() => workspaces.id, { onDelete: "set null" }),
+  // Statistici aduse din Meta (sincronizare periodica)
+  followers: integer("followers"),
+  statsAt: ms("stats_at"),
+  // Shopify (optional): magazinul legat de Pagina, pentru vanzari
+  shopifyDomain: text("shopify_domain"),
+  shopifyTokenEnc: text("shopify_token_enc"),
   createdAt: ms("created_at").notNull().$defaultFn(now),
-});
+}, (t) => [index("pages_owner_idx").on(t.ownerId), index("pages_workspace_idx").on(t.workspaceId)]);
 
 export const assets = pgTable("assets", {
   id: text("id").primaryKey(),
+    ownerId: owner(),
   kind: text("kind").notNull(), // logo | music
   name: text("name").notNull(),
   path: text("path").notNull(),
@@ -132,6 +173,7 @@ export const assets = pgTable("assets", {
 
 export const edits = pgTable("edits", {
   id: text("id").primaryKey(),
+    ownerId: owner(),
   videoId: text("video_id")
     .notNull()
     .references(() => videos.id, { onDelete: "cascade" }),
@@ -149,6 +191,7 @@ export const renders = pgTable(
   "renders",
   {
     id: text("id").primaryKey(),
+    ownerId: owner(),
     editId: text("edit_id")
       .notNull()
       .references(() => edits.id, { onDelete: "cascade" }),
@@ -193,6 +236,7 @@ export const posts = pgTable(
   "posts",
   {
     id: text("id").primaryKey(),
+    ownerId: owner(),
     editId: text("edit_id").references(() => edits.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     caption: text("caption").notNull().default(""), // accepta spintax {a|b} si {{page}}
@@ -210,6 +254,7 @@ export const postTargets = pgTable(
   "post_targets",
   {
     id: text("id").primaryKey(),
+    ownerId: owner(),
     postId: text("post_id")
       .notNull()
       .references(() => posts.id, { onDelete: "cascade" }),
@@ -227,6 +272,11 @@ export const postTargets = pgTable(
     error: text("error"),
     startedAt: ms("started_at"),
     publishedAt: ms("published_at"),
+    // Statistici ale postarii publicate (aduse din Meta)
+    views: integer("views"),
+    likes: integer("likes"),
+    comments: integer("comments"),
+    statsAt: ms("stats_at"),
     createdAt: ms("created_at").notNull().$defaultFn(now),
   },
   (t) => [

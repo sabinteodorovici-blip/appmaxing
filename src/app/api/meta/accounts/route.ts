@@ -9,7 +9,7 @@ export async function GET() {
 export async function POST(req: Request) {
   return handle(async () => {
     const b = await body<{ token?: string; label?: string }>(req);
-    if (!b.token?.trim()) throw new Error("Lipseste token-ul");
+    if (!b.token?.trim()) throw new Error("Token is missing");
     const { account, sync } = await connectWithToken(b.token, { label: b.label?.trim() || null, exchange: true });
     return ok({ account: publicAccount(account), sync }, { status: 201 });
   });

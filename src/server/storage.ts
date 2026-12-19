@@ -44,7 +44,7 @@ async function s3() {
   if (!g.__appmaxingS3) {
     const { S3Client } = await import("@aws-sdk/client-s3");
     if (!config.s3.endpoint || !config.s3.accessKeyId) {
-      throw new Error("Storage S3 neconfigurat: seteaza S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET");
+      throw new Error("S3 storage not configured: set S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET");
     }
     g.__appmaxingS3 = new S3Client({
       endpoint: config.s3.endpoint,
@@ -76,10 +76,10 @@ export function writablePath(rel: string) {
 export async function fetchLocal(rel: string): Promise<string> {
   const p = fromStorageRel(rel);
   if (fs.existsSync(p)) return p;
-  if (!isRemote()) throw new Error(`Fisierul nu a fost gasit: ${rel}`);
+  if (!isRemote()) throw new Error(`File not found: ${rel}`);
   const { GetObjectCommand } = await import("@aws-sdk/client-s3");
   const res = await (await s3()).send(new GetObjectCommand({ Bucket: config.s3.bucket, Key: rel }));
-  if (!res.Body) throw new Error(`Fisierul nu a fost gasit in storage: ${rel}`);
+  if (!res.Body) throw new Error(`File not found in storage: ${rel}`);
   fs.mkdirSync(path.dirname(p), { recursive: true });
   const tmp = `${p}.part-${process.pid}`;
   await pipeline(res.Body as Readable, fs.createWriteStream(tmp));

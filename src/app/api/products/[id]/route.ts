@@ -6,7 +6,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_: Request, { params }: Ctx) {
   return handle(async () => {
     const p = await productSummary((await params).id);
-    return p ? ok(p) : err("Produs inexistent", 404);
+    return p ? ok(p) : err("Product not found", 404);
   });
 }
 export async function PATCH(req: Request, { params }: Ctx) {

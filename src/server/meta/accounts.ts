@@ -5,6 +5,7 @@ import { metaConfig, metaConfigured } from "../config";
 import { newId } from "@/lib/utils";
 import { decrypt, encrypt } from "./crypto";
 import { graphGet, graphGetAll, MetaError } from "./graph";
+import { currentUid, ownedBy } from "../scope";
 
 const { metaAccounts, pages } = schema;
 export type MetaAccount = typeof metaAccounts.$inferSelect;
@@ -29,7 +30,7 @@ export function newOAuthState() {
 
 export function loginUrl(state: string) {
   const c = metaConfig();
-  if (!metaConfigured()) throw new Error("Lipseste META_APP_ID / META_APP_SECRET in .env.local. Vezi README, sectiunea Meta.");
+  if (!metaConfigured()) throw new Error("Facebook login is not configured yet (META_APP_ID / META_APP_SECRET missing). Ask the admin.");
   const u = new URL(`${c.dialogUrl}/${c.version}/dialog/oauth`);
   u.searchParams.set("client_id", c.appId);
   u.searchParams.set("redirect_uri", c.redirectUri);
@@ -71,7 +72,10 @@ export async function exchangeLongLived(token: string) {
 }
 
 /** Salveaza contul (sau il actualizeaza daca exista deja) si sincronizeaza Paginile. */
-export async function connectWithToken(userToken: string, opts: { label?: string | null; expiresAt?: number | null; exchange?: boolean } = {}) {
+export async function connectWithToken(
+  userToken: string,
+  opts: { label?: string | null; expiresAt?: number | null; exchange?: boolean; workspaceId?: string | null } = {},
+) {
   let token = userToken.trim();
   let expiresAt = opts.expiresAt ?? null;
   if (opts.exchange && metaConfigured()) {
@@ -84,7 +88,12 @@ export async function connectWithToken(userToken: string, opts: { label?: string
     .then((r) => r.filter((p) => p.status === "granted").map((p) => p.permission))
     .catch(() => [] as string[]);
   const db = getDb();
-  const [existing] = await db.select().from(metaAccounts).where(eq(metaAccounts.fbUserId, me.id)).limit(1);
+  const ownerId = await currentUid();
+  const [existing] = await db
+    .select()
+    .from(metaAccounts)
+    .where(and(eq(metaAccounts.fbUserId, me.id), ownerId ? eq(metaAccounts.ownerId, ownerId) : isNull(metaAccounts.ownerId)))
+    .limit(1);
   const id = existing?.id ?? newId("ma");
   const values = {
     fbUserId: me.id,
@@ -102,9 +111,9 @@ export async function connectWithToken(userToken: string, opts: { label?: string
       .set({ ...values, ...(opts.label ? { label: opts.label } : {}) })
       .where(eq(metaAccounts.id, id));
   } else {
-    await db.insert(metaAccounts).values({ id, ...values, label: opts.label ?? null });
+    await db.insert(metaAccounts).values({ id, ownerId, ...values, label: opts.label ?? null });
   }
-  const sync = await syncAccount(id);
+  const sync = await syncAccount(id, { workspaceId: opts.workspaceId ?? null });
   return { account: (await getAccount(id))!, sync };
 }
 
@@ -112,10 +121,11 @@ export async function connectWithToken(userToken: string, opts: { label?: string
 
 export async function listAccounts() {
   const db = getDb();
-  const rows = await db.select().from(metaAccounts).orderBy(asc(metaAccounts.createdAt));
+  const rows = await db.select().from(metaAccounts).where(await ownedBy(metaAccounts.ownerId)).orderBy(asc(metaAccounts.createdAt));
   const counts = await db
     .select({ id: pages.metaAccountId, platform: pages.platform, n: sql<number>`count(*)` })
     .from(pages)
+    .where(await ownedBy(pages.ownerId))
     .groupBy(pages.metaAccountId, pages.platform);
   return rows.map((a) => ({
     ...publicAccount(a),
@@ -135,11 +145,16 @@ export function publicAccount(a: MetaAccount) {
 }
 
 export async function getAccount(id: string) {
-  const [row] = await getDb().select().from(metaAccounts).where(eq(metaAccounts.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(metaAccounts)
+    .where(and(eq(metaAccounts.id, id), await ownedBy(metaAccounts.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 
 export async function updateAccount(id: string, patch: { label?: string | null }) {
+  if (!(await getAccount(id))) return null;
   await getDb().update(metaAccounts).set({ label: patch.label ?? null, updatedAt: Date.now() }).where(eq(metaAccounts.id, id));
   return getAccount(id);
 }
@@ -147,6 +162,7 @@ export async function updateAccount(id: string, patch: { label?: string | null }
 /** Deconecteaza contul: Paginile raman (cu istoricul lor), dar fara token. */
 export async function deleteAccount(id: string) {
   const db = getDb();
+  if (!(await getAccount(id))) return;
   await db.update(pages).set({ accessTokenEnc: null, tokenStatus: "none", metaAccountId: null }).where(eq(pages.metaAccountId, id));
   await db.delete(metaAccounts).where(eq(metaAccounts.id, id));
 }
@@ -172,9 +188,9 @@ export type SyncResult = { facebook: number; instagram: number; created: number;
  * Aduce toate Paginile la care contul are acces (inclusiv cele din Business Manager) si conturile IG legate.
  * Potrivire: dupa id-ul Meta; altfel dupa nume cu o Pagina adaugata manual; altfel se creeaza una noua.
  */
-export async function syncAccount(accountId: string): Promise<SyncResult> {
+export async function syncAccount(accountId: string, opts: { workspaceId?: string | null } = {}): Promise<SyncResult> {
   const acc = await getAccount(accountId);
-  if (!acc) throw new Error("Cont inexistent");
+  if (!acc) throw new Error("Account not found");
   const token = decrypt(acc.userTokenEnc);
   let list: FbPage[];
   try {
@@ -189,7 +205,7 @@ export async function syncAccount(accountId: string): Promise<SyncResult> {
   } catch (e) {
     if (e instanceof MetaError && e.isAuth) {
       await markAccount(accountId, "invalid", e.message);
-      throw new Error(`Token-ul contului ${acc.name} nu mai e valid. Reconecteaza contul. (${e.message})`);
+      throw new Error(`The login for ${acc.name} is no longer valid. Reconnect the account. (${e.message})`);
     }
     throw e;
   }
@@ -210,6 +226,8 @@ export async function syncAccount(accountId: string): Promise<SyncResult> {
       tokenEnc: fp.access_token ? encrypt(fp.access_token) : null,
       tokenStatus: fp.access_token && canPost ? "ok" : "no_permission",
       accountId,
+      ownerId: acc.ownerId,
+      workspaceId: opts.workspaceId ?? null,
       linkedPageId: null,
       now,
     });
@@ -228,6 +246,8 @@ export async function syncAccount(accountId: string): Promise<SyncResult> {
         tokenEnc: fp.access_token ? encrypt(fp.access_token) : null,
         tokenStatus: fp.access_token && canPost ? "ok" : "no_permission",
         accountId,
+        ownerId: acc.ownerId,
+        workspaceId: opts.workspaceId ?? null,
         linkedPageId: fbRow.id,
         now,
       });
@@ -259,19 +279,22 @@ async function upsertConnectedPage(
     tokenEnc: string | null;
     tokenStatus: string;
     accountId: string;
+    ownerId: string | null;
+    workspaceId: string | null;
     linkedPageId: string | null;
     now: number;
   },
 ) {
   const db = getDb();
+  const own = d.ownerId ? eq(pages.ownerId, d.ownerId) : isNull(pages.ownerId);
   let [row] = await db
     .select()
     .from(pages)
-    .where(and(eq(pages.platform, d.platform), eq(pages.externalId, d.externalId)))
+    .where(and(eq(pages.platform, d.platform), eq(pages.externalId, d.externalId), own))
     .limit(1);
   if (!row) {
     // Pagina adaugata manual inainte, cu acelasi nume (sau handle pentru IG).
-    const manual = (await db.select().from(pages).where(and(eq(pages.platform, d.platform), isNull(pages.externalId)))).find((p) => {
+    const manual = (await db.select().from(pages).where(and(eq(pages.platform, d.platform), isNull(pages.externalId), own))).find((p) => {
         const n = p.name.trim().toLowerCase();
         const h = (p.handle ?? "").trim().toLowerCase().replace(/^@/, "");
         const target = d.name.toLowerCase().replace(/^@/, "");
@@ -296,13 +319,20 @@ async function upsertConnectedPage(
     if (row.metaAccountId && row.metaAccountId !== d.accountId && row.tokenStatus === "ok") return row;
     await db
       .update(pages)
-      .set({ ...patch, handle: row.handle || d.handle, connectedAt: row.connectedAt ?? d.now })
+      .set({
+        ...patch,
+        handle: row.handle || d.handle,
+        connectedAt: row.connectedAt ?? d.now,
+        workspaceId: row.workspaceId ?? d.workspaceId,
+      })
       .where(eq(pages.id, row.id));
     return { ...row, ...patch };
   }
   const id = newId("pg");
   await db.insert(pages).values({
       id,
+      ownerId: d.ownerId,
+      workspaceId: d.workspaceId,
       name: d.name,
       platform: d.platform,
       handle: d.handle,
@@ -320,7 +350,7 @@ async function upsertConnectedPage(
 /** Verifica token-ul contului cu debug_token (cu app token) si testeaza fiecare Pagina. */
 export async function checkAccount(accountId: string) {
   const acc = await getAccount(accountId);
-  if (!acc) throw new Error("Cont inexistent");
+  if (!acc) throw new Error("Account not found");
   const c = metaConfig();
   const token = decrypt(acc.userTokenEnc);
   try {
@@ -340,13 +370,13 @@ export async function checkAccount(accountId: string) {
           updatedAt: Date.now(),
         })
         .where(eq(metaAccounts.id, accountId));
-      if (!d.is_valid) return { ok: false, message: d.error?.message ?? "Token invalid. Reconecteaza contul." };
+      if (!d.is_valid) return { ok: false, message: d.error?.message ?? "Invalid login. Reconnect the account." };
     } else {
       await graphGet("me", { fields: "id" }, token);
       await markAccount(accountId, "ok", null);
     }
     const sync = await syncAccount(accountId);
-    return { ok: true, message: `Token valid. ${sync.facebook} Pagini FB, ${sync.instagram} conturi IG.` };
+    return { ok: true, message: `Connection OK. ${sync.facebook} Facebook Pages, ${sync.instagram} Instagram accounts.` };
   } catch (e) {
     if (e instanceof MetaError && e.isAuth) {
       await markAccount(accountId, "invalid", e.message);
@@ -358,7 +388,7 @@ export async function checkAccount(accountId: string) {
 
 /** Token-ul Paginii, decriptat. Folosit doar pe server. */
 export function pageToken(page: { accessTokenEnc: string | null }) {
-  if (!page.accessTokenEnc) throw new Error("Pagina nu e conectata la Meta. Conecteaza contul in Conectari.");
+  if (!page.accessTokenEnc) throw new Error("This Page is not connected to Meta. Connect the account first.");
   return decrypt(page.accessTokenEnc);
 }
 

@@ -11,28 +11,28 @@ export async function toPublishError(e: unknown, page: Page): Promise<Error> {
   if (e instanceof PublishError) return e;
   if (!(e instanceof MetaError)) {
     const msg = (e as Error)?.message ?? String(e);
-    if (msg === "Anulat") return e as Error;
+    if (msg === "Canceled") return e as Error;
     // fetch failed, ECONNRESET etc.: retea cazuta inainte de publicare
-    return new PublishError(`Eroare de retea catre Meta: ${msg}`, { retryable: true, retryAfterMs: 5 * 60_000 });
+    return new PublishError(`Network error talking to Meta: ${msg}`, { retryable: true, retryAfterMs: 5 * 60_000 });
   }
   if (e.ambiguous) {
-    return new PublishError(`${e.message} Nu reincerc automat ca sa nu dublez postarea; verifica ${page.name}.`, { retryable: false });
+    return new PublishError(`${e.message} Not retrying automatically to avoid a duplicate post; check ${page.name}.`, { retryable: false });
   }
   if (e.isAuth) {
     await markPageToken(page.id, "invalid");
-    return new PublishError(`Token Meta invalid pentru ${page.name}. Reconecteaza contul in Conectari. (${e.message})`, { retryable: false });
+    return new PublishError(`Invalid Meta token for ${page.name}. Reconnect the account in Connections. (${e.message})`, { retryable: false });
   }
   if (e.isRateLimit) {
-    return new PublishError(`Limita Meta atinsa pentru ${page.name}: ${e.message}`, { retryable: true, retryAfterMs: 2 * HOUR });
+    return new PublishError(`Meta rate limit reached for ${page.name}: ${e.message}`, { retryable: true, retryAfterMs: 2 * HOUR });
   }
   if (e.isTransient) {
-    return new PublishError(`Meta temporar indisponibil: ${e.message}`, { retryable: true, retryAfterMs: 10 * 60_000 });
+    return new PublishError(`Meta temporarily unavailable: ${e.message}`, { retryable: true, retryAfterMs: 10 * 60_000 });
   }
   if (e.isPermission) {
     await markPageToken(page.id, "no_permission");
-    return new PublishError(`Lipseste o permisiune pentru ${page.name}: ${e.message}. Reconecteaza contul si bifeaza toate permisiunile.`, { retryable: false });
+    return new PublishError(`Missing a permission for ${page.name}: ${e.message}. Reconnect the account and grant all permissions.`, { retryable: false });
   }
-  return new PublishError(`Meta: ${e.message}${e.code ? ` (cod ${e.code})` : ""}`, { retryable: false });
+  return new PublishError(`Meta: ${e.message}${e.code ? ` (code ${e.code})` : ""}`, { retryable: false });
 }
 
 export function isMetaConnected(page: Page) {
@@ -45,10 +45,10 @@ export async function publishToMeta(req: PublishRequest, opts: MetaPublishOption
   const { page, signal } = req;
   if (!isMetaConnected(page)) {
     const why =
-      page.tokenStatus === "invalid" ? "token-ul a expirat" :
-      page.tokenStatus === "no_permission" ? "contul nu are drept de postare pe ea" :
-      page.tokenStatus === "missing" ? "contul conectat nu mai are acces la ea" : "nu e conectata";
-    throw new PublishError(`${page.name}: ${why}. Mergi la Conectari si reconecteaza contul.`, { retryable: false });
+      page.tokenStatus === "invalid" ? "the token expired" :
+      page.tokenStatus === "no_permission" ? "the account can't post to it" :
+      page.tokenStatus === "missing" ? "the connected account lost access to it" : "not connected";
+    throw new PublishError(`${page.name}: ${why}. Go to Connections and reconnect the account.`, { retryable: false });
   }
   let token: string;
   try {
@@ -63,7 +63,7 @@ export async function publishToMeta(req: PublishRequest, opts: MetaPublishOption
     }
     const quota = await instagramQuota(page.externalId!, token, signal);
     if (quota && quota.used >= quota.total) {
-      throw new PublishError(`${page.name} a atins limita Instagram de ${quota.total} postari prin API in 24h.`, { retryable: true, retryAfterMs: 3 * HOUR });
+      throw new PublishError(`${page.name} hit the Instagram limit of ${quota.total} API posts in 24h.`, { retryable: true, retryAfterMs: 3 * HOUR });
     }
     return await publishInstagramReel(page.externalId!, base);
   } catch (e) {

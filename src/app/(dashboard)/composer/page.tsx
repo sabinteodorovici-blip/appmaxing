@@ -8,8 +8,8 @@ import { fileUrl } from "@/server/config";
 
 export const metadata = { title: "Composer" };
 
-export default async function ComposerPage({ searchParams }: { searchParams: Promise<{ editId?: string }> }) {
-  const { editId } = await searchParams;
+export default async function ComposerPage({ searchParams }: { searchParams: Promise<{ editId?: string; page?: string; ws?: string }> }) {
+  const { editId, page, ws } = await searchParams;
   const done = new Map<string, number>();
   for (const r of (await listRenders({ limit: 5000 }))) if (r.render.status === "done") done.set(r.render.editId, (done.get(r.render.editId) ?? 0) + 1);
   const edits = (await listEdits())
@@ -22,14 +22,17 @@ export default async function ComposerPage({ searchParams }: { searchParams: Pro
       durationMs: video.durationMs,
       doneRenders: done.get(edit.id) ?? 0,
     }));
-  const pages = (await listPages()).map((p) => ({
+  const all = await listPages();
+  const initialPages = page ? all.filter((p) => p.id === page).map((p) => p.id)
+    : ws ? all.filter((p) => p.workspaceId === ws && p.active).map((p) => p.id) : undefined;
+  const pages = all.map((p) => ({
     id: p.id, name: p.name, platform: p.platform, active: p.active, postsPerDay: p.postsPerDay, timezone: p.timezone, hashtags: p.hashtags,
   }));
   return (
     <>
-      <PageHeader title="Composer" subtitle="Un video, toate Paginile: caption unic, varianta video unica si ore esalonate pentru fiecare."
+      <PageHeader title="Composer" subtitle="One video, every Page: a unique caption, a unique video variant and spaced-out times for each."
         action={<LinkButton href="/calendar" variant="secondary">Calendar</LinkButton>} />
-      <Composer edits={edits} pages={pages} initialEditId={editId} />
+      <Composer edits={edits} pages={pages} initialEditId={editId} initialPages={initialPages?.length ? initialPages : undefined} />
     </>
   );
 }

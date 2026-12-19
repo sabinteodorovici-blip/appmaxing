@@ -15,12 +15,12 @@ const input = z.object({
 export async function testPublish(raw: unknown) {
   const d = input.parse(raw);
   const render = await getRender(d.renderId);
-  if (!render) throw new Error("Randare inexistenta");
-  if (render.status !== "done" || !render.outputPath) throw new Error("Randarea nu e gata");
+  if (!render) throw new Error("Render not found");
+  if (render.status !== "done" || !render.outputPath) throw new Error("The render isn't finished");
   const pageId = d.pageId ?? render.pageId;
-  if (!pageId) throw new Error("Alege Pagina pe care publici (randarea master nu are Pagina)");
+  if (!pageId) throw new Error("Choose the Page to publish to (the master render has no Page)");
   const page = await getPage(pageId);
-  if (!page) throw new Error("Pagina inexistenta");
+  if (!page) throw new Error("Page not found");
   const logs: string[] = [];
   const res = await publishToMeta(
     {

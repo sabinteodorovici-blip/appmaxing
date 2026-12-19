@@ -8,6 +8,7 @@ import { pruneCache } from "@/server/cache";
 import { beat } from "@/server/jobs/heartbeat";
 import { schedulerTick } from "@/server/scheduler/tick";
 import { publisherMode } from "@/server/publish";
+import { syncMetaStats } from "@/server/meta/stats";
 
 const ac = new AbortController();
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
@@ -36,6 +37,7 @@ async function main() {
       { name: "scheduler", everyMs: 15_000, run: () => schedulerTick(Date.now(), console.log) },
       { name: "prune-jobs", everyMs: 6 * 3600_000, run: () => pruneFinished() },
       { name: "expire-renders", everyMs: 6 * 3600_000, run: () => expireOldRenderFiles(config.renderRetentionDays) },
+      { name: "meta-stats", everyMs: 30 * 60_000, run: async () => void (await syncMetaStats({ maxAgeMs: 25 * 60_000, limit: 500 })) },
       { name: "prune-cache", everyMs: 6 * 3600_000, run: async () => pruneCache(config.cacheRetentionDays) },
     ],
   });

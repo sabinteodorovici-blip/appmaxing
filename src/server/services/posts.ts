@@ -16,6 +16,7 @@ import { createEdit, getEdit, type Edit } from "./edits";
 import { getPage, listPages, type Page } from "./pages";
 import { enqueueRenders, getRender, type Render } from "./renders";
 import { getSchedulerRules } from "./settings";
+import { ownedBy } from "../scope";
 
 const { posts, postTargets, pages, renders, edits, videos } = schema;
 export type Post = typeof posts.$inferSelect;
@@ -44,7 +45,7 @@ export const postInput = z
     schedule: scheduleInput.default({ mode: "auto" }),
     seed: z.string().max(64).optional(), // acelasi seed in preview si la creare = aceleasi ore si caption-uri
   })
-  .refine((d) => !!(d.editId || d.videoId || d.renderId), "alege un edit, un video sau o randare");
+  .refine((d) => !!(d.editId || d.videoId || d.renderId), "pick an edit, a video or a render");
 export type PostInput = z.input<typeof postInput>;
 
 /* ---------------------------------------------------------------- helpers */
@@ -71,6 +72,7 @@ export async function occupiedSlots(excludeTargetIds: string[] = []): Promise<Sl
         inArray(postTargets.status, ["scheduled", "publishing", "published"]),
         isNotNull(postTargets.scheduledAt),
         or(gte(postTargets.scheduledAt, since), gte(postTargets.publishedAt, since)),
+        await ownedBy(postTargets.ownerId),
       ),
     );
   const ex = new Set(excludeTargetIds);
@@ -82,23 +84,28 @@ async function resolveContent(input: { editId?: string; videoId?: string; render
   let edit: Edit | null = null;
   if (input.renderId) {
     fixedRender = await getRender(input.renderId);
-    if (!fixedRender) throw new Error("Randare inexistenta");
+    if (!fixedRender) throw new Error("Render not found");
     edit = await getEdit(fixedRender.editId);
   } else if (input.editId) {
     edit = await getEdit(input.editId);
   } else if (input.videoId) {
     // Un video fara edit: cel mai recent edit al lui sau unul nou cu template-ul implicit.
-    const [existing] = await getDb().select().from(edits).where(eq(edits.videoId, input.videoId)).orderBy(desc(edits.updatedAt)).limit(1);
+    const [existing] = await getDb()
+      .select()
+      .from(edits)
+      .where(and(eq(edits.videoId, input.videoId), await ownedBy(edits.ownerId)))
+      .orderBy(desc(edits.updatedAt))
+      .limit(1);
     edit = existing ?? (await createEdit(input.videoId));
   }
-  if (!edit) throw new Error("Edit inexistent");
+  if (!edit) throw new Error("Edit not found");
   return { edit, fixedRender };
 }
 
 async function resolvePages(pageIds: string[] | "all"): Promise<Page[]> {
   const list =
     pageIds === "all" ? await listPages(true) : (await Promise.all(pageIds.map((id) => getPage(id)))).filter((p): p is Page => !!p);
-  if (list.length === 0) throw new Error("Nicio Pagina selectata (sau nicio Pagina activa)");
+  if (list.length === 0) throw new Error("No Page selected (or no active Page)");
   return list;
 }
 
@@ -222,6 +229,7 @@ export async function createPost(raw: PostInput) {
       .insert(posts)
       .values({
         id: postId,
+        ownerId: edit.ownerId,
         editId: edit.id,
         title: input.title?.trim() || edit.name,
         caption: input.caption,
@@ -235,6 +243,7 @@ export async function createPost(raw: PostInput) {
         .insert(postTargets)
         .values({
           id: newId("tgt"),
+          ownerId: edit.ownerId,
           postId,
           pageId: p.id,
           renderId: plan[p.id].renderId,
@@ -265,7 +274,11 @@ function decorate<T extends { renderThumb: string | null; renderOutput: string |
 
 export async function getPost(id: string) {
   const db = getDb();
-  const [post] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
+  const [post] = await db
+    .select()
+    .from(posts)
+    .where(and(eq(posts.id, id), await ownedBy(posts.ownerId)))
+    .limit(1);
   if (!post) return null;
   const edit = post.editId ? await getEdit(post.editId) : null;
   const [video] = edit ? await db.select().from(videos).where(eq(videos.id, edit.videoId)).limit(1) : [];
@@ -285,6 +298,8 @@ export type PostDetail = NonNullable<Awaited<ReturnType<typeof getPost>>>;
 export async function listPosts(filter: { status?: string; pageId?: string; from?: number; to?: number; limit?: number } = {}) {
   const db = getDb();
   const conds = [];
+  const own = await ownedBy(posts.ownerId);
+  if (own) conds.push(own);
   if (filter.status) conds.push(eq(posts.status, filter.status));
   if (filter.pageId || filter.from != null || filter.to != null) {
     const tconds = [];
@@ -320,6 +335,7 @@ export async function calendar(from: number, to: number, pageId?: string) {
         sql`coalesce(${postTargets.publishedAt}, ${postTargets.scheduledAt}) >= ${from}`,
         sql`coalesce(${postTargets.publishedAt}, ${postTargets.scheduledAt}) < ${to}`,
         pageId ? eq(postTargets.pageId, pageId) : undefined,
+        await ownedBy(postTargets.ownerId),
       ),
     )
     .orderBy(asc(postTargets.scheduledAt));
@@ -330,13 +346,14 @@ export async function queueStats() {
   const rows = await getDb()
     .select({ status: postTargets.status, n: sql<number>`count(*)::int` })
     .from(postTargets)
+    .where(await ownedBy(postTargets.ownerId))
     .groupBy(postTargets.status);
   const out: Record<string, number> = {};
   rows.forEach((r) => (out[r.status] = r.n));
   const [next] = await getDb()
     .select({ at: postTargets.scheduledAt })
     .from(postTargets)
-    .where(eq(postTargets.status, "scheduled"))
+    .where(and(eq(postTargets.status, "scheduled"), await ownedBy(postTargets.ownerId)))
     .orderBy(asc(postTargets.scheduledAt))
     .limit(1);
   return { byStatus: out, nextAt: next?.at ?? null };
@@ -373,8 +390,12 @@ const EDITABLE: TargetStatus[] = ["draft", "scheduled", "failed"];
 export async function updatePost(id: string, raw: z.input<typeof postUpdateInput>) {
   const data = postUpdateInput.parse(raw);
   const db = getDb();
-  const [post] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
-  if (!post) throw new Error("Postare inexistenta");
+  const [post] = await db
+    .select()
+    .from(posts)
+    .where(and(eq(posts.id, id), await ownedBy(posts.ownerId)))
+    .limit(1);
+  if (!post) throw new Error("Post not found");
   const next = {
     ...post,
     ...data,
@@ -400,8 +421,12 @@ export async function updatePost(id: string, raw: z.input<typeof postUpdateInput
 export async function schedulePost(id: string, raw: ScheduleInput) {
   const schedule = scheduleInput.parse(raw);
   const db = getDb();
-  const [post] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
-  if (!post) throw new Error("Postare inexistenta");
+  const [post] = await db
+    .select()
+    .from(posts)
+    .where(and(eq(posts.id, id), await ownedBy(posts.ownerId)))
+    .limit(1);
+  if (!post) throw new Error("Post not found");
   const targets = await db.select().from(postTargets).where(and(eq(postTargets.postId, id), inArray(postTargets.status, EDITABLE)));
   const list = (await Promise.all(targets.map((t) => getPage(t.pageId)))).filter((p): p is Page => !!p);
   const times = await planTimes(list, schedule, `${post.seed}:${Date.now()}`, targets.map((t) => t.id));
@@ -415,6 +440,7 @@ export async function schedulePost(id: string, raw: ScheduleInput) {
 
 export async function cancelPost(id: string) {
   const db = getDb();
+  if (!(await getPost(id))) throw new Error("Post not found");
   const targets = await db
     .select()
     .from(postTargets)
@@ -426,6 +452,7 @@ export async function cancelPost(id: string) {
 
 export async function deletePost(id: string) {
   const db = getDb();
+  if (!(await getPost(id))) return;
   const targets = await db.select({ id: postTargets.id }).from(postTargets).where(eq(postTargets.postId, id));
   for (const t of targets) await cancelByRef(t.id);
   await db.delete(posts).where(eq(posts.id, id));
@@ -434,15 +461,19 @@ export async function deletePost(id: string) {
 /* ----------------------------------------------------------- per Pagina */
 
 async function getTarget(id: string) {
-  const [t] = await getDb().select().from(postTargets).where(eq(postTargets.id, id)).limit(1);
-  if (!t) throw new Error("Programare inexistenta");
+  const [t] = await getDb()
+    .select()
+    .from(postTargets)
+    .where(and(eq(postTargets.id, id), await ownedBy(postTargets.ownerId)))
+    .limit(1);
+  if (!t) throw new Error("Scheduled post not found");
   return t;
 }
 
 /** Muta o programare la o ora aleasa. Intoarce avertismentele anti-spam (nu blocheaza). */
 export async function rescheduleTarget(id: string, at: number) {
   const t = await getTarget(id);
-  if (t.status === "published" || t.status === "publishing") throw new Error("Postarea a fost deja publicata");
+  if (t.status === "published" || t.status === "publishing") throw new Error("This post was already published");
   const page = (await getPage(t.pageId))!;
   const warnings = checkSlot(pageRules(page), at, await occupiedSlots([id]), await getSchedulerRules());
   await getDb().update(postTargets).set({ scheduledAt: at, status: "scheduled", error: null }).where(eq(postTargets.id, id));
@@ -464,7 +495,7 @@ export async function autoRescheduleTarget(id: string, from = Date.now()) {
 
 export async function cancelTarget(id: string) {
   const t = await getTarget(id);
-  if (t.status === "published") throw new Error("Postarea a fost deja publicata");
+  if (t.status === "published") throw new Error("This post was already published");
   await cancelByRef(id);
   await getDb().update(postTargets).set({ status: "canceled" }).where(eq(postTargets.id, id));
   await refreshPostStatus(t.postId);
@@ -498,6 +529,6 @@ export async function publishTargetNow(id: string) {
 /** Editeaza caption-ul unei singure Pagini. */
 export async function setTargetCaption(id: string, caption: string) {
   const t = await getTarget(id);
-  if (t.status === "published" || t.status === "publishing") throw new Error("Postarea a fost deja publicata");
+  if (t.status === "published" || t.status === "publishing") throw new Error("This post was already published");
   await getDb().update(postTargets).set({ caption: z.string().max(5000).parse(caption) }).where(eq(postTargets.id, id));
 }

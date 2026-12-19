@@ -1,8 +1,9 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
 import { isValidTimezone } from "@/lib/timezone";
+import { currentUid, ownedBy } from "../scope";
 
 const { pages } = schema;
 export type Page = typeof pages.$inferSelect;
@@ -19,39 +20,61 @@ export const pageInput = z.object({
   minGapMinutes: z.number().int().min(5).max(1440).default(150),
   activeFrom: z.number().int().min(0).max(1439).default(480),
   activeTo: z.number().int().min(1).max(1440).default(1320),
-  timezone: z.string().refine(isValidTimezone, "fus orar invalid").default("Europe/Bucharest"),
+  timezone: z.string().refine(isValidTimezone, "invalid timezone").default("Europe/Bucharest"),
   hashtags: z.array(z.string().max(80)).max(30).default([]),
+  workspaceId: z.string().nullish(),
 });
 
 /** Pagina fara token, pentru UI si API. Token-ul nu iese niciodata din server. */
 export function publicPage(p: Page) {
-  const { accessTokenEnc, ...rest } = p;
-  return { ...rest, connected: !!accessTokenEnc && !!p.externalId && p.tokenStatus === "ok" };
+  const { accessTokenEnc, shopifyTokenEnc, ...rest } = p;
+  return { ...rest, connected: !!accessTokenEnc && !!p.externalId && p.tokenStatus === "ok", shopifyConnected: !!shopifyTokenEnc && !!p.shopifyDomain };
 }
 export type PublicPage = ReturnType<typeof publicPage>;
 
-export async function listPages(onlyActive = false) {
-  const rows = await getDb().select().from(pages).orderBy(asc(pages.createdAt));
+export async function listPages(onlyActive = false, workspaceId?: string | null) {
+  const rows = await getDb()
+    .select()
+    .from(pages)
+    .where(and(await ownedBy(pages.ownerId), workspaceId ? eq(pages.workspaceId, workspaceId) : undefined))
+    .orderBy(asc(pages.createdAt));
   return onlyActive ? rows.filter((p) => p.active) : rows;
 }
 
 export async function getPage(id: string) {
-  const [row] = await getDb().select().from(pages).where(eq(pages.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(pages)
+    .where(and(eq(pages.id, id), await ownedBy(pages.ownerId)))
+    .limit(1);
   return row ?? null;
+}
+
+async function checkWorkspace(workspaceId: string | null | undefined) {
+  if (!workspaceId) return;
+  const [w] = await getDb()
+    .select({ id: schema.workspaces.id })
+    .from(schema.workspaces)
+    .where(and(eq(schema.workspaces.id, workspaceId), await ownedBy(schema.workspaces.ownerId)))
+    .limit(1);
+  if (!w) throw new Error("Workspace not found");
 }
 
 export async function createPage(input: z.input<typeof pageInput>) {
   const data = pageInput.parse(input);
+  await checkWorkspace(data.workspaceId);
   const id = newId("pg");
   await getDb()
     .insert(pages)
-    .values({ id, ...data, variantSalt: crypto.randomUUID().slice(0, 8) });
+    .values({ id, ...data, ownerId: await currentUid(), variantSalt: crypto.randomUUID().slice(0, 8) });
   return (await getPage(id))!;
 }
 
 export async function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean }) {
   const { regenerateSalt, ...rest } = input;
   const data = pageInput.partial().parse(rest);
+  if (!(await getPage(id))) return null;
+  await checkWorkspace(data.workspaceId);
   const patch: Partial<Page> = { ...data };
   if (regenerateSalt) patch.variantSalt = crypto.randomUUID().slice(0, 8);
   if (Object.keys(patch).length) await getDb().update(pages).set(patch).where(eq(pages.id, id));
@@ -59,5 +82,19 @@ export async function updatePage(id: string, input: Partial<z.input<typeof pageI
 }
 
 export async function deletePage(id: string) {
-  await getDb().delete(pages).where(eq(pages.id, id));
+  await getDb()
+    .delete(pages)
+    .where(and(eq(pages.id, id), await ownedBy(pages.ownerId)));
+}
+
+/** Muta mai multe Pagini intr-un workspace (null = fara workspace). */
+export async function assignPagesToWorkspace(pageIds: string[], workspaceId: string | null) {
+  await checkWorkspace(workspaceId);
+  let n = 0;
+  for (const id of pageIds) {
+    if (!(await getPage(id))) continue;
+    await getDb().update(pages).set({ workspaceId }).where(eq(pages.id, id));
+    n++;
+  }
+  return n;
 }

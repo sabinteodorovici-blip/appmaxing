@@ -72,7 +72,7 @@ describe("planificator anti-spam", () => {
   it("checkSlot semnaleaza incalcarile", () => {
     const p = mk(1, { postsPerDay: 1 });
     const night = zonedTime(2026, 12, 21, 3 * 60, "Europe/Bucharest");
-    expect(checkSlot(p, night, [])).toContain("in afara orelor active ale Paginii");
+    expect(checkSlot(p, night, [])).toContain("outside the Page's active hours");
     const w = checkSlot(p, start, [{ pageId: "p1", at: start + 10 * 60_000 }]);
     expect(w.length).toBeGreaterThanOrEqual(2);
     expect(checkSlot(p, start, [])).toEqual([]);

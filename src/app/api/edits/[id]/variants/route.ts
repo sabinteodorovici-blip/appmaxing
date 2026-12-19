@@ -7,7 +7,7 @@ import { variantFor } from "@/server/services/renders";
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
     const edit = await getEdit((await params).id);
-    if (!edit) return err("Edit inexistent", 404);
+    if (!edit) return err("Edit not found", 404);
     const pages = await listPages(true);
     return ok(Promise.all(pages.map(async (p) => ({ page: { id: p.id, name: p.name, platform: p.platform }, params: await variantFor(edit, p) }))));
   });

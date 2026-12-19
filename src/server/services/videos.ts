@@ -7,6 +7,7 @@ import { getDb, schema } from "../db/client";
 import { enqueue, cancelByRef } from "../jobs/queue";
 import * as storage from "../storage";
 import { newId } from "@/lib/utils";
+import { currentUid, ownedBy } from "../scope";
 
 const { videos, edits, renders } = schema;
 export type Video = typeof videos.$inferSelect;
@@ -38,7 +39,7 @@ export async function importVideoFile(args: {
   const ext = path.extname(args.filename).toLowerCase() || ".mp4";
   if (!VIDEO_EXT.has(ext)) {
     fs.rmSync(args.tmpPath, { force: true });
-    throw new Error(`Format nesuportat: ${ext}`);
+    throw new Error(`Unsupported format: ${ext}`);
   }
   const hash = await sha256File(args.tmpPath);
   const existing = await findBySha(hash);
@@ -55,7 +56,11 @@ export async function importVideoFile(args: {
 }
 
 export async function findBySha(hash: string) {
-  const [row] = await getDb().select().from(videos).where(eq(videos.sha256, hash)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(videos)
+    .where(and(eq(videos.sha256, hash), await ownedBy(videos.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 
@@ -75,6 +80,7 @@ async function insertVideo(a: {
     .insert(videos)
     .values({
       id: a.id,
+      ownerId: await currentUid(),
       title,
       productId: a.productId || null,
       source: a.source ?? "upload",
@@ -102,7 +108,7 @@ export const directUploadInput = z.object({
 export async function prepareDirectUpload(input: z.infer<typeof directUploadInput>) {
   const data = directUploadInput.parse(input);
   const ext = path.extname(data.filename).toLowerCase() || ".mp4";
-  if (!VIDEO_EXT.has(ext)) throw new Error(`Format nesuportat: ${ext}`);
+  if (!VIDEO_EXT.has(ext)) throw new Error(`Unsupported format: ${ext}`);
   const existing = await findBySha(data.sha256);
   if (existing) return { duplicate: true as const, video: existing };
   const id = newId("vid");
@@ -125,14 +131,14 @@ export const completeUploadInput = z.object({
 /** Upload direct in bucket: pasul 2, dupa ce browserul a terminat de urcat fisierul. */
 export async function completeDirectUpload(input: z.infer<typeof completeUploadInput>) {
   const data = completeUploadInput.parse(input);
-  if (!data.key.startsWith(`originals/${data.id}.`)) throw new Error("Cheie invalida");
+  if (!data.key.startsWith(`originals/${data.id}.`)) throw new Error("Invalid key");
   const existing = await findBySha(data.sha256);
   if (existing) {
     await storage.remove(data.key);
     return { video: existing, duplicate: true };
   }
   const size = await storage.sizeOf(data.key);
-  if (size == null) throw new Error("Fisierul nu a ajuns in storage. Incearca din nou.");
+  if (size == null) throw new Error("The file did not reach storage. Try again.");
   const video = await insertVideo({ ...data, rel: data.key, hash: data.sha256, size });
   return { video, duplicate: false };
 }
@@ -148,6 +154,8 @@ export type VideoFilter = {
 export async function listVideos(f: VideoFilter = {}) {
   const db = getDb();
   const conds: SQL[] = [];
+  const own = await ownedBy(videos.ownerId);
+  if (own) conds.push(own);
   if (f.q) conds.push(or(ilike(videos.title, `%${f.q}%`), sql`${videos.tags}::text ilike ${`%${f.q}%`}`)!);
   if (f.productId === "none") conds.push(isNull(videos.productId));
   else if (f.productId) conds.push(eq(videos.productId, f.productId));
@@ -175,7 +183,11 @@ export async function listVideos(f: VideoFilter = {}) {
 }
 
 export async function getVideo(id: string) {
-  const [row] = await getDb().select().from(videos).where(eq(videos.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(videos)
+    .where(and(eq(videos.id, id), await ownedBy(videos.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 
@@ -188,6 +200,7 @@ export const videoUpdateInput = z.object({
 
 export async function updateVideo(id: string, input: z.infer<typeof videoUpdateInput>) {
   const data = videoUpdateInput.parse(input);
+  if (!(await getVideo(id))) return null;
   if (Object.keys(data).length) await getDb().update(videos).set(data).where(eq(videos.id, id));
   return getVideo(id);
 }
@@ -214,6 +227,6 @@ export async function deleteVideo(id: string) {
 
 export async function allTags() {
   const set = new Set<string>();
-  for (const r of await getDb().select({ tags: videos.tags }).from(videos)) r.tags.forEach((t) => set.add(t));
+  for (const r of await getDb().select({ tags: videos.tags }).from(videos).where(await ownedBy(videos.ownerId))) r.tags.forEach((t) => set.add(t));
   return [...set].sort();
 }

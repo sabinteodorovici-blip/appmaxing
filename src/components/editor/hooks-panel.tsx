@@ -18,8 +18,8 @@ export function HooksPanel({ hooks, onChange, currentMs, durationMs }: {
             <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Hook {i + 1}</span>
             <button className="text-subtle hover:text-danger" onClick={() => onChange(hooks.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
-          <Textarea rows={2} value={h.text} onChange={(e) => upd(i, { text: e.target.value })} placeholder="Textul principal" className="font-medium" />
-          <Field label="Variante pentru Pagini" hint="una pe linie" className="mt-3">
+          <Textarea rows={2} value={h.text} onChange={(e) => upd(i, { text: e.target.value })} placeholder="The main text" className="font-medium" />
+          <Field label="Variants for Pages" hint="one per line" className="mt-3">
             <Textarea rows={3} value={h.variants.join("\n")} placeholder={"POV: you found the perfect gift\nNobody talks about this"}
               onChange={(e) => upd(i, { variants: e.target.value.split("\n") })} />
           </Field>
@@ -27,13 +27,13 @@ export function HooksPanel({ hooks, onChange, currentMs, durationMs }: {
             <Field label="Start (s)">
               <div className="flex gap-1">
                 <Input type="number" step="0.1" min="0" value={sec(h.startMs)} onChange={(e) => upd(i, { startMs: toMs(e.target.value) ?? 0 })} className="h-9" />
-                <Button size="sm" variant="ghost" title="Timpul curent" onClick={() => upd(i, { startMs: Math.round(currentMs) })}>acum</Button>
+                <Button size="sm" variant="ghost" title="Current time" onClick={() => upd(i, { startMs: Math.round(currentMs) })}>now</Button>
               </div>
             </Field>
-            <Field label="Sfarsit (s)" hint="gol = final">
+            <Field label="End (s)" hint="empty = until the end">
               <div className="flex gap-1">
                 <Input type="number" step="0.1" min="0" value={sec(h.endMs)} onChange={(e) => upd(i, { endMs: toMs(e.target.value) })} className="h-9" />
-                <Button size="sm" variant="ghost" title="Timpul curent" onClick={() => upd(i, { endMs: Math.round(currentMs) })}>acum</Button>
+                <Button size="sm" variant="ghost" title="Current time" onClick={() => upd(i, { endMs: Math.round(currentMs) })}>now</Button>
               </div>
             </Field>
           </div>
@@ -43,9 +43,9 @@ export function HooksPanel({ hooks, onChange, currentMs, durationMs }: {
         id: `h${Date.now().toString(36)}`, text: "", variants: [],
         startMs: Math.round(currentMs), endMs: Math.min(durationMs, Math.round(currentMs) + 2500),
       }])}>
-        <Plus className="h-3.5 w-3.5" /> Adauga hook
+        <Plus className="h-3.5 w-3.5" /> Add hook
       </Button>
-      <p className="text-xs text-muted">La randarea pe Pagini, fiecare Pagina primeste unul din textele de mai sus (sau din pool-ul ei de hook-uri), ales determinist.</p>
+      <p className="text-xs text-muted">When rendering for Pages, each Page gets one of the texts above (or from its own hook pool), picked deterministically.</p>
     </div>
   );
 }

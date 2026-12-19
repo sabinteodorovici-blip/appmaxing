@@ -11,7 +11,7 @@ let cachedFor: string | null = null;
 function key(): Buffer {
   const secret = process.env.APPMAXING_SECRET;
   if (!secret || secret.length < 16) {
-    throw new Error("Lipseste APPMAXING_SECRET (minim 16 caractere) in .env.local. Ruleaza: echo \"APPMAXING_SECRET=$(openssl rand -hex 32)\" >> .env.local");
+    throw new Error("APPMAXING_SECRET is missing (at least 16 characters). Run: echo \"APPMAXING_SECRET=$(openssl rand -hex 32)\" >> .env.local");
   }
   if (cachedKey && cachedFor === secret) return cachedKey;
   cachedKey = crypto.createHash("sha256").update(secret).digest();
@@ -28,13 +28,13 @@ export function encrypt(plain: string): string {
 
 export function decrypt(enc: string): string {
   const [v, iv, tag, ct] = enc.split(":");
-  if (v !== "v1" || !iv || !tag || !ct) throw new Error("Token criptat invalid");
+  if (v !== "v1" || !iv || !tag || !ct) throw new Error("Invalid encrypted token");
   const d = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"));
   d.setAuthTag(Buffer.from(tag, "base64"));
   try {
     return Buffer.concat([d.update(Buffer.from(ct, "base64")), d.final()]).toString("utf8");
   } catch {
-    throw new Error("Token-ul nu poate fi decriptat (s-a schimbat APPMAXING_SECRET). Reconecteaza contul.");
+    throw new Error("The token can't be decrypted (APPMAXING_SECRET changed). Reconnect the account.");
   }
 }
 

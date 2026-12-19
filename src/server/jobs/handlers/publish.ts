@@ -27,8 +27,8 @@ export async function handlePublish({ job, signal }: JobContext) {
   };
 
   try {
-    if (!post || !page) throw new PublishError("Postarea sau Pagina a fost stearsa", { retryable: false });
-    if (!render?.outputPath) throw new PublishError("Randarea lipseste", { retryable: false });
+    if (!post || !page) throw new PublishError("The post or the Page was deleted", { retryable: false });
+    if (!render?.outputPath) throw new PublishError("The render is missing", { retryable: false });
     const publisher = await (async () => {
       try {
         return await resolvePublisher(page);
@@ -55,7 +55,7 @@ export async function handlePublish({ job, signal }: JobContext) {
     const retryable = e instanceof PublishError ? e.retryable : true;
     if (retryable && t.attempts < MAX_PUBLISH_ATTEMPTS) {
       const wait = (e instanceof PublishError && e.retryAfterMs) || BACKOFF_MIN[Math.min(t.attempts - 1, BACKOFF_MIN.length - 1)] * 60_000;
-      await done({ status: "scheduled", scheduledAt: Date.now() + wait, error: `Incercarea ${t.attempts} a esuat: ${err.message}. Reincerc automat.` });
+      await done({ status: "scheduled", scheduledAt: Date.now() + wait, error: `Attempt ${t.attempts} failed: ${err.message}. Retrying automatically.` });
     } else {
       await done({ status: "failed", error: err.message });
     }

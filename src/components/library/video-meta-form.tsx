@@ -27,7 +27,7 @@ export function VideoMetaForm({ video, products }: { video: V; products: Array<{
           tags: v.tagsText.split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean),
         },
       });
-      toast("Salvat");
+      toast("Saved");
       router.refresh();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -37,7 +37,7 @@ export function VideoMetaForm({ video, products }: { video: V; products: Array<{
   };
 
   const remove = async () => {
-    if (!confirm("Stergi videoul, editurile si randarile lui? Fisierele se sterg de pe disc.")) return;
+    if (!confirm("Delete this video with its edits and renders? The files are deleted too.")) return;
     await api(`/api/videos/${video.id}`, { method: "DELETE" });
     router.push("/library");
     router.refresh();
@@ -45,27 +45,27 @@ export function VideoMetaForm({ video, products }: { video: V; products: Array<{
 
   return (
     <div className="space-y-4">
-      <Field label="Titlu"><Input value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} /></Field>
-      <Field label="Produs">
+      <Field label="Title"><Input value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} /></Field>
+      <Field label="Product">
         <Select value={v.productId ?? ""} onChange={(e) => setV({ ...v, productId: e.target.value || null })}>
-          <option value="">Fara produs</option>
+          <option value="">No product</option>
           {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
       </Field>
-      <Field label="Sursa">
+      <Field label="Source">
         <Select value={v.source} onChange={(e) => setV({ ...v, source: e.target.value })}>
           <option value="upload">Upload</option>
           <option value="higgsfield">Higgsfield</option>
           <option value="ugc">UGC</option>
-          <option value="other">Altul</option>
+          <option value="other">Other</option>
         </Select>
       </Field>
-      <Field label="Tag-uri" hint="separate prin virgula">
+      <Field label="Tags" hint="comma separated">
         <Input value={v.tagsText} onChange={(e) => setV({ ...v, tagsText: e.target.value })} placeholder="hook-test, unboxing" />
       </Field>
       <div className="flex items-center justify-between pt-1">
-        <Button variant="danger" size="sm" onClick={remove}><Trash2 className="h-3.5 w-3.5" /> Sterge</Button>
-        <Button variant="primary" size="sm" onClick={save} disabled={saving}>{saving ? "Salvez..." : "Salveaza"}</Button>
+        <Button variant="danger" size="sm" onClick={remove}><Trash2 className="h-3.5 w-3.5" /> Delete</Button>
+        <Button variant="primary" size="sm" onClick={save} disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
       </div>
     </div>
   );

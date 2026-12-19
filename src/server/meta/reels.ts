@@ -16,10 +16,10 @@ export type ReelInput = {
 
 /** Verificari locale inainte de upload, ca sa nu pierdem o incercare din cota Meta. */
 export function checkReelFile(file: string) {
-  if (!fs.existsSync(file)) throw new Error(`Fisierul video lipseste: ${file}`);
+  if (!fs.existsSync(file)) throw new Error(`Video file not found: ${file}`);
   const size = fs.statSync(file).size;
-  if (size === 0) throw new Error("Fisierul video e gol");
-  if (size > 1024 * 1024 * 1024) throw new Error("Fisierul depaseste 1 GB, limita Reels");
+  if (size === 0) throw new Error("The video file is empty");
+  if (size > 1024 * 1024 * 1024) throw new Error("The file is over 1 GB, the Reels limit");
   return size;
 }
 
@@ -101,7 +101,7 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
     );
   } catch (e) {
     if (signal?.aborted) throw e;
-    if (!(e instanceof MetaError)) throw new MetaError(`Conexiune pierduta la publicare: ${(e as Error).message}`, { ambiguous: true });
+    if (!(e instanceof MetaError)) throw new MetaError(`Connection lost while publishing: ${(e as Error).message}`, { ambiguous: true });
     if (e.status === 0 || e.status >= 500) e.ambiguous = true;
     throw e;
   }
@@ -118,7 +118,7 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
     const processed = s.processing_phase?.status === "complete" || s.video_status === "ready";
     const published = s.publishing_phase?.status === "complete" || s.video_status === "published";
     if (processed && (input.state === "DRAFT" || published)) break;
-    if (Date.now() > deadline) throw new MetaError("Procesarea la Meta dureaza prea mult. Verifica Pagina in Meta Business Suite inainte sa reincerci.", { ambiguous: true });
+    if (Date.now() > deadline) throw new MetaError("Meta is taking too long to process. Check the Page in Meta Business Suite before retrying.", { ambiguous: true });
     await sleep(c.pollMs, signal);
   }
 
@@ -209,7 +209,7 @@ export async function publishInstagramReel(igUserId: string, input: ReelInput & 
     if (s.status_code === "ERROR" || s.status_code === "EXPIRED") {
       throw new MetaError(`Instagram a respins videoul: ${s.status ?? s.status_code}. Verifica formatul (9:16, 3-90s, H.264, AAC).`);
     }
-    if (Date.now() > deadline) throw new MetaError("Procesarea la Instagram dureaza prea mult.", { status: 503 });
+    if (Date.now() > deadline) throw new MetaError("Instagram is taking too long to process.", { status: 503 });
     await sleep(c.pollMs, signal);
   }
 
@@ -219,7 +219,7 @@ export async function publishInstagramReel(igUserId: string, input: ReelInput & 
   } catch (e) {
     // Daca raspunsul s-a pierdut pe drum, postarea poate exista deja.
     if (e instanceof MetaError && !e.isRateLimit && !e.isAuth && !e.isPermission) e.ambiguous = e.status === 0 || e.status >= 500;
-    else if (!(e instanceof MetaError)) throw new MetaError(`Conexiune pierduta la publicare: ${(e as Error).message}`, { ambiguous: true });
+    else if (!(e instanceof MetaError)) throw new MetaError(`Connection lost while publishing: ${(e as Error).message}`, { ambiguous: true });
     throw e;
   }
   log(`[meta] IG media ${pub.id} publicat`);

@@ -7,14 +7,14 @@ import { listTemplates } from "@/server/services/templates";
 import { listVideos } from "@/server/services/videos";
 import { fileUrl } from "@/server/config";
 
-export const metadata = { title: "Template-uri" };
+export const metadata = { title: "Templates" };
 
 export default async function TemplatesPage() {
   const [templates, videos] = await Promise.all([listTemplates(), listVideos()]);
   const sample = videos.find((v) => v.thumbPath);
   return (
     <>
-      <PageHeader title="Template-uri" subtitle="Aspectul reutilizabil: hook, subtitrari, logo, crop, variatie si export." action={<NewTemplateButton />} />
+      <PageHeader title="Templates" subtitle="The reusable look: hook, captions, logo, crop, variation and export." action={<NewTemplateButton />} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {templates.map((t) => (
           <Link key={t.id} href={`/templates/${t.id}`} className="group rounded-xl border border-border bg-card/70 p-4 transition hover:border-border-strong hover:bg-card-hover">
@@ -23,7 +23,7 @@ export default async function TemplatesPage() {
               <div className="min-w-0">
                 <div className="truncate font-medium group-hover:text-volt">{t.name}</div>
                 <div className="mt-1 flex gap-1">
-                  {t.isDefault && <Badge tone="volt">Implicit</Badge>}
+                  {t.isDefault && <Badge tone="volt">Default</Badge>}
                   <Badge>{t.spec.hook.font}</Badge>
                   <Badge>{t.spec.crop.mode === "blurpad" ? "Blur-pad" : "Crop"}</Badge>
                 </div>

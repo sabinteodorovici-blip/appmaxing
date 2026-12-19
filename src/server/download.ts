@@ -30,13 +30,13 @@ function filenameFrom(url: URL, res: Response) {
  */
 export async function downloadToTemp(rawUrl: string, opts: { signal?: AbortSignal } = {}) {
   const url = new URL(rawUrl);
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Doar linkuri http(s)");
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Only http(s) links are supported");
   const res = await fetch(url, { redirect: "follow", signal: opts.signal ?? AbortSignal.timeout(15 * 60_000) });
-  if (!res.ok || !res.body) throw new Error(`Descarcarea a esuat: HTTP ${res.status}`);
+  if (!res.ok || !res.body) throw new Error(`Download failed: HTTP ${res.status}`);
   const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > MAX_BYTES) throw new Error(`Fisier prea mare (${Math.round(len / 1048576)} MB)`);
+  if (len > MAX_BYTES) throw new Error(`File too large (${Math.round(len / 1048576)} MB)`);
   const ct = (res.headers.get("content-type") ?? "").toLowerCase();
-  if (ct.startsWith("text/html")) throw new Error("Linkul duce la o pagina web, nu la un fisier video. Foloseste linkul direct de download.");
+  if (ct.startsWith("text/html")) throw new Error("The link points to a web page, not a video file. Use the direct download link.");
   ensureDirs();
   const filename = filenameFrom(url, res);
   const safe = path.basename(filename).replace(/[^\w.\- ]+/g, "_");
@@ -45,7 +45,7 @@ export async function downloadToTemp(rawUrl: string, opts: { signal?: AbortSigna
   const limit = new Transform({
     transform(chunk, _enc, cb) {
       seen += chunk.length;
-      if (seen > MAX_BYTES) cb(new Error("Fisier prea mare"));
+      if (seen > MAX_BYTES) cb(new Error("File too large"));
       else cb(null, chunk);
     },
   });
@@ -61,7 +61,7 @@ export async function downloadToTemp(rawUrl: string, opts: { signal?: AbortSigna
 /** Copiaza un fisier local (doar pentru MCP prin stdio, pe acelasi calculator). */
 export async function copyLocalToTemp(file: string) {
   const abs = path.resolve(file.replace(/^~(?=$|\/)/, process.env.HOME ?? "~"));
-  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new Error(`Fisierul nu exista: ${abs}`);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new Error(`File not found: ${abs}`);
   ensureDirs();
   const safe = path.basename(abs).replace(/[^\w.\- ]+/g, "_");
   const tmp = path.join(storageDirs.uploads, `${Date.now()}-${Math.random().toString(36).slice(2)}-${safe}`);

@@ -1,0 +1,232 @@
+"use client";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Layers, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input, Select, Switch } from "@/components/ui/form";
+import { useToast } from "@/components/ui/toast";
+import { api } from "@/components/ui/api";
+import { PlatformIcon } from "@/components/brand/platform-icons";
+import { Avatar, GoalBar, MiniBars } from "@/components/analytics/bits";
+import { cn, compact, timeAgo, timeUntil } from "@/lib/utils";
+import type { PageStat } from "@/server/services/analytics";
+
+type Ws = { id: string; name: string; color: string };
+type Filter = "all" | "attention" | "active" | "paused";
+type SortKey = "name" | "today" | "posts" | "views" | "avg" | "followers";
+
+const PLATFORM_NAMES: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
+
+export function PagesTable({ pages, workspaces, days = 7, hideWorkspace = false, defaultGroup = false }: {
+  pages: PageStat[]; workspaces: Ws[]; days?: number; hideWorkspace?: boolean; defaultGroup?: boolean;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [platform, setPlatform] = useState("");
+  const [ws, setWs] = useState("");
+  const [group, setGroup] = useState(defaultGroup && !hideWorkspace && workspaces.length > 0);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [moveTo, setMoveTo] = useState("");
+
+  const counts = {
+    all: pages.length,
+    attention: pages.filter((p) => p.attention).length,
+    active: pages.filter((p) => p.active).length,
+    paused: pages.filter((p) => !p.active).length,
+  };
+
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const list = pages.filter((p) => {
+      if (filter === "attention" && !p.attention) return false;
+      if (filter === "active" && !p.active) return false;
+      if (filter === "paused" && p.active) return false;
+      if (platform && p.platform !== platform) return false;
+      if (ws === "none" && p.workspaceId) return false;
+      if (ws && ws !== "none" && p.workspaceId !== ws) return false;
+      if (s && ![p.name, p.handle ?? "", p.workspaceName ?? "", p.platform].some((x) => x.toLowerCase().includes(s))) return false;
+      return true;
+    });
+    const val = (p: PageStat): number | string =>
+      sort.key === "name" ? p.name.toLowerCase().replace(/^@/, "")
+        : sort.key === "today" ? p.postedToday
+        : sort.key === "posts" ? p.postsInRange
+        : sort.key === "views" ? p.viewsInRange
+        : sort.key === "avg" ? p.avgViews
+        : (p.followers ?? -1);
+    return [...list].sort((a, b) => {
+      const x = val(a), y = val(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+    });
+  }, [pages, q, filter, platform, ws, sort]);
+
+  const groups = useMemo(() => {
+    if (!group) return [{ id: "_all", name: "", color: "", rows }];
+    const out = workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color, rows: rows.filter((p) => p.workspaceId === w.id) }));
+    out.push({ id: "none", name: "No workspace", color: "", rows: rows.filter((p) => !p.workspaceId) });
+    return out.filter((g) => g.rows.length);
+  }, [group, rows, workspaces]);
+
+  const toggle = (id: string) => setSelected((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+  const allVisible = rows.length > 0 && rows.every((p) => selected.has(p.id));
+
+  const move = async () => {
+    try {
+      const r = await api<{ moved: number }>("/api/pages/assign", { method: "POST", json: { pageIds: [...selected], workspaceId: moveTo === "none" ? null : moveTo } });
+      toast(`${r.moved} Pages moved`);
+      setSelected(new Set());
+      setMoveTo("");
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
+  const th = { sort, onSort: (k: SortKey) => setSort((s) => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : k === "name" ? 1 : -1 })) };
+
+  const platforms = [...new Set(pages.map((p) => p.platform))];
+
+  return (
+    <div className="space-y-3">
+      <div className="inline-flex flex-wrap gap-0.5 rounded-lg border border-border bg-bg-soft p-0.5">
+        {([["all", "All"], ["attention", "Needs attention"], ["active", "Active"], ["paused", "Paused"]] as Array<[Filter, string]>).map(([id, label]) => (
+          <button key={id} onClick={() => setFilter(id)}
+            className={cn("rounded-md px-3 py-1.5 text-[13px] transition", filter === id ? "bg-card-hover text-fg ring-1 ring-border-strong" : "text-muted hover:text-fg")}>
+            {label} <span className="ml-1 tabular-nums text-subtle">{counts[id]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-56 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Page, handle or workspace" className="h-9 pl-9 text-[13px]" />
+        </div>
+        {!hideWorkspace && (
+          <Select value={ws} onChange={(e) => setWs(e.target.value)} className="h-9 w-auto min-w-40 text-[13px]">
+            <option value="">All workspaces</option>
+            {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            <option value="none">No workspace</option>
+          </Select>
+        )}
+        <Select value={platform} onChange={(e) => setPlatform(e.target.value)} className="h-9 w-auto min-w-36 text-[13px]">
+          <option value="">All platforms</option>
+          {platforms.map((p) => <option key={p} value={p}>{PLATFORM_NAMES[p] ?? p}</option>)}
+        </Select>
+        {!hideWorkspace && workspaces.length > 0 && (
+          <div className="rounded-lg border border-border bg-bg-soft px-3 py-1.5"><Switch checked={group} onChange={setGroup} label={<span className="text-[13px]">Group by workspace</span>} /></div>
+        )}
+      </div>
+
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-volt/30 bg-volt/5 px-3 py-2 text-sm">
+          <span>{selected.size} selected</span>
+          <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="h-8 w-auto min-w-44 text-[13px]">
+            <option value="">Move to workspace...</option>
+            {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            <option value="none">No workspace</option>
+          </Select>
+          <Button size="sm" variant="primary" disabled={!moveTo} onClick={move}>Move</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-xl border border-border bg-card/80">
+        <table className="w-full min-w-[960px] text-sm">
+          <thead className="border-b border-border text-left text-[13px] text-muted">
+            <tr>
+              <th className="w-10 px-3 py-2.5">
+                <input type="checkbox" checked={allVisible} aria-label="Select all"
+                  onChange={() => setSelected(allVisible ? new Set() : new Set(rows.map((p) => p.id)))} className="accent-[var(--color-volt)]" />
+              </th>
+              <Th {...th} k="name">Page</Th>
+              <th className="px-3 py-2.5 font-medium">Status</th>
+              <Th {...th} k="today">Today</Th>
+              <th className="px-3 py-2.5 font-medium">Last {days} days</th>
+              <Th {...th} k="posts" className="text-right">Posts</Th>
+              <Th {...th} k="views" className="text-right">Views</Th>
+              <Th {...th} k="avg" className="text-right">Avg views</Th>
+              <Th {...th} k="followers" className="text-right">Followers</Th>
+              <th className="px-3 py-2.5 font-medium">Next post</th>
+            </tr>
+          </thead>
+          {groups.map((g) => (
+            <tbody key={g.id} className="divide-y divide-border">
+              {group && (
+                <tr className="bg-bg-soft/60">
+                  <td colSpan={10} className="px-3 py-2">
+                    <button onClick={() => setCollapsed((c) => { const n = new Set(c); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })}
+                      className="flex items-center gap-2 text-sm">
+                      {collapsed.has(g.id) ? <ChevronRight className="h-4 w-4 text-subtle" /> : <ChevronDown className="h-4 w-4 text-subtle" />}
+                      {g.color ? <Avatar name={g.name} color={g.color} className="h-5 w-5 text-[10px]" /> : <Layers className="h-4 w-4 text-subtle" />}
+                      {g.id !== "none" ? <Link href={`/workspaces/${g.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{g.name}</Link> : <span className="font-medium text-muted">{g.name}</span>}
+                      <Badge tone="neutral">{g.rows.length} Pages</Badge>
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {!collapsed.has(g.id) && g.rows.map((p) => (
+                <tr key={p.id} className={cn("transition hover:bg-card-hover/60", !p.active && "opacity-60")}>
+                  <td className="px-3 py-2.5"><input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Select ${p.name}`} className="accent-[var(--color-volt)]" /></td>
+                  <td className="px-3 py-2.5">
+                    <Link href={`/pages/${p.id}`} className="flex items-center gap-3">
+                      <Avatar src={p.avatarUrl} name={p.name} />
+                      <span className="min-w-0">
+                        <span className="block max-w-[220px] truncate font-medium hover:underline">{p.name}</span>
+                        <span className="flex items-center gap-1.5 text-xs text-subtle">
+                          <PlatformIcon platform={p.platform} className="h-3 w-3" /> {PLATFORM_NAMES[p.platform] ?? p.platform}
+                          {!hideWorkspace && p.workspaceName && <><span>·</span><span className="truncate">{p.workspaceName}</span></>}
+                        </span>
+                      </span>
+                    </Link>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {!p.active ? <Badge tone="neutral">Paused</Badge>
+                      : p.attention && p.attention !== "Nothing scheduled" ? <Badge tone="danger" className="max-w-[180px] truncate">{p.attention}</Badge>
+                      : p.attention ? <Badge tone="warn">{p.attention}</Badge>
+                      : <Badge tone="ok">Active</Badge>}
+                  </td>
+                  <td className="px-3 py-2.5"><GoalBar done={p.postedToday} goal={p.goalToday} /></td>
+                  <td className="px-3 py-2.5"><MiniBars values={p.perDay} goal={p.postsPerDay} /></td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{p.postsInRange}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{compact(p.viewsInRange)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{compact(p.avgViews)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{compact(p.followers)}</td>
+                  <td className="px-3 py-2.5 text-xs text-muted">
+                    {p.nextPostAt ? <>{timeUntil(p.nextPostAt)} <span className="text-subtle">· {p.upcoming} queued</span></> : p.lastPostAt ? <span className="text-subtle">last {timeAgo(p.lastPostAt)}</span> : <span className="text-subtle">-</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+        {rows.length === 0 && <div className="px-5 py-10 text-center text-sm text-muted">No Pages match these filters.</div>}
+      </div>
+      <div className="text-center text-xs text-subtle">Showing {rows.length} of {pages.length} Pages</div>
+    </div>
+  );
+}
+
+type Sort = { key: SortKey; dir: 1 | -1 };
+
+function Th({ k, children, className, sort, onSort }: { k: SortKey; children: React.ReactNode; className?: string; sort: Sort; onSort: (k: SortKey) => void }) {
+  return (
+    <th className={cn("px-3 py-2.5 font-medium", className)}>
+      <button onClick={() => onSort(k)} className={cn("inline-flex items-center gap-1 hover:text-fg", sort.key === k && "text-fg")}>
+        {children}
+        {sort.key === k && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+      </button>
+    </th>
+  );
+}

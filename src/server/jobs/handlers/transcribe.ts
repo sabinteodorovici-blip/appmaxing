@@ -16,7 +16,7 @@ export async function handleTranscribe({ job, signal, progress }: JobContext) {
   const id = job.refId!;
   const [v] = await db.select().from(videos).where(eq(videos.id, id)).limit(1);
   if (!v) return;
-  if (!v.hasAudio) throw new Error("Videoul nu are sunet, nu am ce transcrie");
+  if (!v.hasAudio) throw new Error("The video has no audio, nothing to transcribe");
   // WAV-ul e doar in cache-ul local; daca lipseste (alt worker, cache curatat) il refacem din original.
   const audioRel = v.audioPath ?? `audio/${id}.wav`;
   const wav = storage.localPath(audioRel);

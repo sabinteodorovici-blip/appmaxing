@@ -38,7 +38,7 @@ export async function probe(file: string): Promise<ProbeResult> {
     format: { duration?: string };
   };
   const v = j.streams.find((s) => s.codec_type === "video");
-  if (!v || !v.width || !v.height) throw new Error("Fisierul nu contine o pista video");
+  if (!v || !v.width || !v.height) throw new Error("The file has no video track");
   const rotation = Math.abs(
     Number(v.side_data_list?.find((d) => d.rotation != null)?.rotation ?? v.tags?.rotate ?? 0),
   );

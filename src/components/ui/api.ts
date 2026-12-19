@@ -8,7 +8,7 @@ export async function api<T = unknown>(url: string, init?: RequestInit & { json?
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Eroare ${res.status}`);
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Error ${res.status}`);
   return data as T;
 }
 
@@ -27,8 +27,8 @@ export function uploadFile(url: string, file: File, onProgress?: (p: number) => 
         /* raspunsul bucket-ului S3 e XML sau gol */
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-      else if (xhr.status === 413) reject(new Error("Fisier prea mare pentru upload"));
-      else reject(new Error(data.error ?? `Eroare ${xhr.status}`));
+      else if (xhr.status === 413) reject(new Error("File too large to upload"));
+      else reject(new Error(data.error ?? `Error ${xhr.status}`));
     };
     xhr.onerror = () => reject(new Error("Conexiune intrerupta"));
     xhr.send(file);
@@ -69,7 +69,7 @@ export async function uploadVideo(
     return (await uploadFile(`/api/videos/upload?${qs}`, file, onProgress)) as { duplicate: boolean };
   }
   if (cfg.maxUploadMb && file.size > cfg.maxUploadMb * 1024 * 1024) {
-    throw new Error(`Fisier prea mare (${Math.round(file.size / 1048576)} MB). Limita e ${cfg.maxUploadMb} MB.`);
+    throw new Error(`File too large (${Math.round(file.size / 1048576)} MB). Limita e ${cfg.maxUploadMb} MB.`);
   }
   onProgress?.(0.01);
   const sha256 = await sha256Hex(file);

@@ -11,7 +11,7 @@ import { fmtTime, STATUS_COLOR, type TargetRow } from "./common";
 import { TargetPanel } from "./target-panel";
 
 type View = "month" | "week";
-const WEEKDAYS = ["Lun", "Mar", "Mie", "Joi", "Vin", "Sam", "Dum"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -83,10 +83,10 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
     const old = new Date(r.target.scheduledAt);
     const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), old.getHours(), old.getMinutes(), old.getSeconds()).getTime();
     if (at === r.target.scheduledAt) return;
-    if (at < new Date().getTime()) return toast("Nu poti muta in trecut", "error");
+    if (at < new Date().getTime()) return toast("You can't move a post into the past", "error");
     try {
       const res = await api<{ warnings: string[] }>(`/api/targets/${targetId}`, { method: "PATCH", json: { action: "reschedule", at } });
-      toast(res.warnings.length ? `Mutat, dar: ${res.warnings.join("; ")}` : "Mutat", res.warnings.length ? "error" : "ok");
+      toast(res.warnings.length ? `Moved, but: ${res.warnings.join("; ")}` : "Moved", res.warnings.length ? "error" : "ok");
       load();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -95,8 +95,8 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
 
   const title =
     view === "week"
-      ? `${range.days[0].toLocaleDateString("ro-RO", { day: "numeric", month: "short" })} - ${range.days[6].toLocaleDateString("ro-RO", { day: "numeric", month: "short", year: "numeric" })}`
-      : anchor.toLocaleDateString("ro-RO", { month: "long", year: "numeric" });
+      ? `${range.days[0].toLocaleDateString("en-GB", { day: "numeric", month: "short" })} - ${range.days[6].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+      : anchor.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const today = key(new Date());
   const openRow = rows.find((r) => r.target.id === open);
   const counts = rows.reduce<Record<string, number>>((a, r) => ((a[r.target.status] = (a[r.target.status] ?? 0) + 1), a), {});
@@ -107,7 +107,7 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
         <div className="flex items-center gap-1">
           <Button size="icon" variant="secondary" onClick={() => move(-1)}><ChevronLeft className="h-4 w-4" /></Button>
           <Button size="icon" variant="secondary" onClick={() => move(1)}><ChevronRight className="h-4 w-4" /></Button>
-          <Button size="sm" variant="ghost" onClick={() => setAnchor(new Date())}>Azi</Button>
+          <Button size="sm" variant="ghost" onClick={() => setAnchor(new Date())}>Today</Button>
         </div>
         <h2 className="font-display text-lg font-semibold capitalize">{title}</h2>
         <div className="ml-auto flex flex-wrap items-center gap-3">
@@ -117,11 +117,11 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
             ))}
           </div>
           <Select value={pageId} onChange={(e) => setPageId(e.target.value)} className="h-9 w-48 text-[13px]">
-            <option value="">Toate Paginile</option>
+            <option value="">All Pages</option>
             {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
-          <Segmented value={view} onChange={setView} options={[{ value: "week", label: "Saptamana" }, { value: "month", label: "Luna" }]} />
-          <LinkButton href="/composer" variant="primary" size="sm"><Plus className="h-4 w-4" /> Postare</LinkButton>
+          <Segmented value={view} onChange={setView} options={[{ value: "week", label: "Week" }, { value: "month", label: "Month" }]} />
+          <LinkButton href="/composer" variant="primary" size="sm"><Plus className="h-4 w-4" /> Post</LinkButton>
         </div>
       </div>
 
@@ -161,7 +161,7 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
                     </button>
                   ))}
                   {list.length > max && (
-                    <button onClick={() => { setAnchor(d); setView("week"); }} className="w-full px-1 text-left text-[11px] text-subtle hover:text-fg">+{list.length - max} altele</button>
+                    <button onClick={() => { setAnchor(d); setView("week"); }} className="w-full px-1 text-left text-[11px] text-subtle hover:text-fg">+{list.length - max} more</button>
                   )}
                 </div>
               </div>
@@ -169,7 +169,7 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
           })}
         </div>
       </Card>
-      <p className="mt-3 text-xs text-subtle">Trage o postare programata in alta zi ca s-o muti (pastreaza ora). Orele sunt in fusul tau orar.</p>
+      <p className="mt-3 text-xs text-subtle">Drag a scheduled post to another day to move it (the time is kept). Times are in your time zone.</p>
 
       {openRow && <TargetPanel key={openRow.target.id + openRow.target.status + openRow.target.scheduledAt} row={openRow} onClose={() => setOpen(null)} onChanged={load} />}
     </>
