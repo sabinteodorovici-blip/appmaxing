@@ -37,7 +37,7 @@ Spatiu: setarile implicite pastreaza tot. Ca sa ramai sub 1 GB:
 
 ### 1. Supabase
 
-1. Cont pe https://supabase.com, apoi **New project**: nume `appmaxing`, regiune **Central EU (Frankfurt)**,
+1. Cont pe https://supabase.com, apoi **New project**: nume `appmaxing`, regiune **West EU (Ireland)** (alta regiune: schimba `regions` din `vercel.json`),
    o parola de baza de date (salveaz-o).
 2. **Connect** (sus): copiaza
    - *Transaction pooler* (port **6543**) → `DATABASE_URL`
@@ -62,7 +62,7 @@ intra direct prin Postgres.
    - `APP_URL`: adresa site-ului, ex. `https://appmaxing.vercel.app` (o afli dupa primul deploy, apoi Redeploy)
    - cheile Meta, daca ai facut deja aplicatia Meta
 3. **Deploy**. `vercel.json` seteaza build-ul (`pnpm vercel-build` = migrari + `next build`) si regiunea
-   `fra1` (Frankfurt, langa Supabase).
+   `dub1` (Dublin, langa Supabase din eu-west-1).
 4. In aplicatia Meta, adauga `https://<site>/api/meta/callback` la *Valid OAuth Redirect URIs*.
 
 ### 3. Mac-ul (worker-ul)
