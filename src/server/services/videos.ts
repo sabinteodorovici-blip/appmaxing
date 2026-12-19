@@ -8,7 +8,7 @@ import { fromStorageRel, storageDirs, toStorageRel } from "../config";
 import { enqueue, cancelByRef } from "../jobs/queue";
 import { newId } from "@/lib/utils";
 
-const { videos, transcripts, edits, renders } = schema;
+const { videos, edits, renders } = schema;
 export type Video = typeof videos.$inferSelect;
 
 const VIDEO_EXT = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"]);
