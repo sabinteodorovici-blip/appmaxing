@@ -1,0 +1,152 @@
+import type { TemplateSpec } from "@/lib/template-schema";
+import type { VariantParams } from "@/lib/variant";
+import { cropRect, OUT_H, OUT_W } from "@/lib/crop";
+import { escapeFilterValue } from "./ffmpeg";
+
+export type RenderPlan = {
+  args: string[];
+  outDurationMs: number;
+  trimStartMs: number;
+  trimEndMs: number;
+  speed: number;
+};
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const f = (n: number, d = 4) => Number(n.toFixed(d)).toString();
+
+export function planTiming(args: {
+  durationMs: number;
+  editTrimStartMs: number;
+  editTrimEndMs: number | null;
+  variant: VariantParams;
+}) {
+  const { durationMs, editTrimStartMs, editTrimEndMs, variant } = args;
+  const trimStartMs = clamp(editTrimStartMs + variant.trimStartMs, 0, Math.max(0, durationMs - 500));
+  let trimEndMs = clamp((editTrimEndMs ?? durationMs) - variant.trimEndMs, 0, durationMs);
+  if (trimEndMs - trimStartMs < 500) trimEndMs = Math.min(durationMs, trimStartMs + 500);
+  const speed = clamp(variant.speed, 0.5, 2);
+  const outDurationMs = Math.round((trimEndMs - trimStartMs) / speed);
+  return { trimStartMs, trimEndMs, speed, outDurationMs };
+}
+
+export function buildRenderArgs(args: {
+  input: string;
+  src: { width: number; height: number; durationMs: number; hasAudio: boolean };
+  spec: TemplateSpec;
+  variant: VariantParams;
+  editTrimStartMs: number;
+  editTrimEndMs: number | null;
+  logoPath: string | null;
+  assPath: string | null;
+  fontsDir: string;
+  output: string;
+  encoder?: string;
+}): RenderPlan {
+  const { src, spec, variant } = args;
+  const t = planTiming({
+    durationMs: src.durationMs,
+    editTrimStartMs: args.editTrimStartMs,
+    editTrimEndMs: args.editTrimEndMs,
+    variant,
+  });
+  const { speed } = t;
+  const zoom = clamp(spec.crop.zoom * variant.zoom, 1, 4);
+  const ox = clamp(spec.crop.offsetX + variant.offsetX, -1, 1);
+  const oy = clamp(spec.crop.offsetY + variant.offsetY, -1, 1);
+  const fps = spec.export.fps;
+
+  const inputs: string[] = [
+    "-ss", f(t.trimStartMs / 1000, 3),
+    "-t", f((t.trimEndMs - t.trimStartMs) / 1000, 3),
+    "-i", args.input,
+  ];
+  let nextInput = 1;
+  let logoIdx = -1;
+  if (args.logoPath && spec.logo.enabled) {
+    inputs.push("-i", args.logoPath);
+    logoIdx = nextInput++;
+  }
+  let silenceIdx = -1;
+  if (!src.hasAudio) {
+    inputs.push("-f", "lavfi", "-t", f(t.outDurationMs / 1000, 3), "-i", "anullsrc=r=48000:cl=stereo");
+    silenceIdx = nextInput++;
+  }
+
+  const chains: string[] = [];
+  const pre = `[0:v]setpts=(PTS-STARTPTS)/${f(speed)}`;
+  if (spec.crop.mode === "blurpad") {
+    const fgW = Math.round((OUT_W * zoom) / 2) * 2;
+    const fgH = Math.round((OUT_H * zoom) / 2) * 2;
+    chains.push(`${pre},split=2[bgsrc][fgsrc]`);
+    chains.push(
+      `[bgsrc]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},gblur=sigma=40,eq=brightness=-0.12[bg]`,
+    );
+    chains.push(`[fgsrc]scale=${fgW}:${fgH}:force_original_aspect_ratio=decrease:force_divisible_by=2[fg]`);
+    chains.push(`[bg][fg]overlay=x='(W-w)/2*(1+${f(ox)})':y='(H-h)/2*(1+${f(oy)})',setsar=1[base]`);
+  } else {
+    const r = cropRect(src.width, src.height, zoom, ox, oy);
+    chains.push(`${pre},crop=${r.w}:${r.h}:${r.x}:${r.y},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1[base]`);
+  }
+
+  const look: string[] = [];
+  if (variant.brightness !== 0 || variant.contrast !== 1 || variant.saturation !== 1) {
+    look.push(`eq=brightness=${f(variant.brightness, 3)}:contrast=${f(variant.contrast, 3)}:saturation=${f(variant.saturation, 3)}`);
+  }
+  if (variant.mirror) look.push("hflip");
+  look.push(`fps=${fps}`);
+  chains.push(`[base]${look.join(",")}[looked]`);
+
+  let cur = "looked";
+  if (logoIdx >= 0) {
+    const lw = Math.round((OUT_W * spec.logo.sizePct) / 100 / 2) * 2;
+    const m = spec.logo.margin;
+    const x = spec.logo.corner.endsWith("l") ? `${m}` : `W-w-${m}`;
+    const y = spec.logo.corner.startsWith("t") ? `${m}` : `H-h-${m}`;
+    chains.push(`[${logoIdx}:v]scale=${lw}:-1,format=rgba,colorchannelmixer=aa=${f(spec.logo.opacity, 3)}[logo]`);
+    chains.push(`[${cur}][logo]overlay=x=${x}:y=${y}:format=auto[withlogo]`);
+    cur = "withlogo";
+  }
+  if (args.assPath) {
+    chains.push(
+      `[${cur}]ass=filename=${escapeFilterValue(args.assPath)}:fontsdir=${escapeFilterValue(args.fontsDir)},format=yuv420p[vout]`,
+    );
+  } else {
+    chains.push(`[${cur}]format=yuv420p[vout]`);
+  }
+
+  let audioMap: string;
+  if (src.hasAudio) {
+    const a: string[] = ["asetpts=PTS-STARTPTS"];
+    if (speed !== 1) a.push(`atempo=${f(speed)}`);
+    if (spec.export.loudnorm) a.push("loudnorm=I=-14:TP=-1.5:LRA=11");
+    a.push("aresample=48000");
+    chains.push(`[0:a]${a.join(",")}[aout]`);
+    audioMap = "[aout]";
+  } else {
+    audioMap = `${silenceIdx}:a`;
+  }
+
+  const enc = args.encoder ?? "libx264";
+  const videoCodec =
+    enc === "h264_videotoolbox"
+      ? ["-c:v", "h264_videotoolbox", "-b:v", "12M", "-maxrate", "16M", "-profile:v", "high"]
+      : ["-c:v", "libx264", "-preset", "medium", "-crf", String(spec.export.crf), "-profile:v", "high"];
+
+  const out = [
+    ...inputs,
+    "-filter_complex", chains.join(";"),
+    "-map", "[vout]",
+    "-map", audioMap,
+    ...videoCodec,
+    "-pix_fmt", "yuv420p",
+    "-r", String(fps),
+    "-c:a", "aac", "-b:a", `${spec.export.audioBitrateK}k`, "-ar", "48000", "-ac", "2",
+    "-t", f(t.outDurationMs / 1000, 3),
+    "-map_metadata", "-1",
+    "-map_chapters", "-1",
+    "-fflags", "+bitexact",
+    "-movflags", "+faststart",
+    args.output,
+  ];
+  return { args: out, ...t };
+}

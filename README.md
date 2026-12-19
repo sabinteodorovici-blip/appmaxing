@@ -1,36 +1,100 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AppMaxing · Faza 1: biblioteca + editor video
 
-## Getting Started
+Aplicatie locala (Mac) pentru videouri short-form: importi clipuri, le legi de produse,
+pui hook-uri, subtitrari automate (Whisper) si logo, apoi generezi cate o varianta
+unica 1080x1920 pentru fiecare Pagina.
 
-First, run the development server:
+## Instalare pe Mac (o singura data)
+
+Ai nevoie de [Homebrew](https://brew.sh). Apoi, din folderul proiectului:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+bash scripts/setup-mac.sh
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Scriptul instaleaza `ffmpeg`, `whisper-cpp`, Node 22 si pnpm (doar ce lipseste),
+descarca modelul Whisper **large-v3-turbo** (~1.6 GB) in `models/`, creeaza `.env.local`
+si instaleaza dependintele.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Pornire
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm dev
+```
 
-## Learn More
+Deschide http://localhost:3000. Comanda porneste doua procese: interfata (Next.js) si
+**worker-ul** care ruleaza ffmpeg si Whisper. Daca worker-ul nu ruleaza, importurile si
+randarile raman "in coada".
 
-To learn more about Next.js, take a look at the following resources:
+Pentru folosire zilnica, mai rapid: `pnpm build` o data, apoi `pnpm start`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Cum se foloseste
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. **Pagini**: adauga Paginile tale (poti lipi o lista de nume). Fiecare Pagina poate avea
+   un pool de hook-uri si un template implicit.
+2. **Produse**: adauga produsele din magazin.
+3. **Biblioteca**: trage clipurile. La import se calculeaza amprenta (duplicatele sunt
+   oprite), se face thumbnail, proxy 540p pentru preview si se porneste transcrierea.
+4. **Pagina video**: verifici transcriptul. Click pe cuvant = sari in video, dublu click =
+   corectezi. Corecturile se folosesc la randare.
+5. **Edit nou**: alegi template-ul, scrii hook-ul (si variante, una pe linie), ajustezi
+   subtitrarile, logo-ul, crop-ul si trim-ul. Totul se salveaza automat.
+6. **Randeaza master** = un fisier fara variatie. **Genereaza pentru N Pagini** = cate un
+   fisier per Pagina activa, fiecare cu zoom, viteza, culoare, trim, hook si culoare de
+   highlight putin diferite. Din selectorul de preview vezi varianta oricarei Pagini
+   inainte sa randezi.
+7. **Randari**: urmaresti coada, descarci MP4-urile (sunt si in `storage/renders/`).
 
-## Deploy on Vercel
+## Variante unice per Pagina
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Parametrii se genereaza determinist din `videoId + pageId + seed-ul Paginii`, deci acelasi
+buton apasat de doua ori da aceleasi variante. Butonul de reincarcare de langa o Pagina
+schimba seed-ul (variante noi pentru acea Pagina). Intervalele se seteaza in tab-ul
+**Variante** din template sau edit. Metadatele originale se sterg la fiecare randare.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Structura
+
+```
+src/app/(dashboard)/   ecranele: Acasa, Biblioteca, Produse, Editor, Template-uri, Pagini, Randari
+src/app/api/           API REST (folosit de interfata si, mai tarziu, de serverul MCP)
+src/server/services/   logica: videos, transcripts, edits, templates, pages, renders, assets
+src/server/media/      ffprobe, ffmpeg, whisper, generare .ass, filter_complex (graph.ts)
+src/server/jobs/       coada in SQLite + handler-ele ingest / transcribe / render
+src/lib/               cod comun client + server: schema template (Zod), variante, crop, subtitrari
+worker/                procesul care ruleaza joburile
+public/fonts/          fonturile folosite si in preview, si in randare (licenta OFL)
+data/  storage/  models/   create la rulare, nu intra in git
+```
+
+## Configurare (`.env.local`)
+
+| Variabila | Implicit | Rol |
+| --- | --- | --- |
+| `VIDEO_ENCODER` | `libx264` | `h264_videotoolbox` foloseste encoderul hardware Apple, de cateva ori mai rapid |
+| `WORKER_CONCURRENCY` | `2` | joburi simultane (transcrierea merge mereu una cate una) |
+| `WHISPER_MODEL` | `models/ggml-large-v3-turbo.bin` | alt model ggml, daca vrei |
+| `WHISPER_LANGUAGE` | `en` | limba videourilor |
+| `WHISPER_THREADS` | `8` | fire pentru Whisper |
+| `APPMAXING_DB`, `APPMAXING_STORAGE` | `data/appmaxing.db`, `storage` | unde stau datele |
+
+## Teste
+
+```bash
+pnpm test        # unitare + pipeline complet cu ffmpeg real (randeaza clipuri de test)
+pnpm typecheck
+pnpm lint
+```
+
+## Probleme frecvente
+
+- **"Modelul Whisper lipseste"**: ruleaza din nou `bash scripts/setup-mac.sh`.
+- **Randarile stau "In coada"**: worker-ul nu ruleaza. Porneste cu `pnpm dev` (nu `pnpm dev:web`).
+- **Fontul arata altfel in fisierul final**: verifica sa folosesti unul din fonturile din
+  `public/fonts`; numele trebuie sa fie identic in preview si in ffmpeg.
+- **Reset complet**: opreste aplicatia si sterge `data/` si `storage/`.
+
+## Mutarea pe server (mai tarziu)
+
+Codul e gandit pentru asta: tot ce atinge discul trece prin `src/server/config.ts`, coada
+de joburi e in baza de date, iar worker-ul e un proces separat. Pe server: Postgres in loc
+de SQLite (schimbam driverul Drizzle), `storage/` pe S3/R2, worker-ul pe o masina cu ffmpeg.

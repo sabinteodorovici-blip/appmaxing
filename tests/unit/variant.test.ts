@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { generateVariant } from "@/lib/variant";
+import { defaultSpec } from "@/lib/template-schema";
+
+const spec = defaultSpec();
+const hooks = [{ id: "h1", text: "Original hook", variants: ["Alt A", "Alt B"], startMs: 0, endMs: 3000 }];
+const page = (id: string, salt = "s1") => ({ id, variantSalt: salt, hookPool: ["Pool 1", "Pool 2"], allowMirror: false });
+
+describe("variante per Pagina", () => {
+  it("sunt deterministe", () => {
+    const a = generateVariant({ videoId: "v1", page: page("p1"), spec, hooks });
+    const b = generateVariant({ videoId: "v1", page: page("p1"), spec, hooks });
+    expect(a).toEqual(b);
+  });
+
+  it("difera intre Pagini si raman in intervale", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 25; i++) {
+      const v = generateVariant({ videoId: "v1", page: page(`p${i}`), spec, hooks });
+      seen.add(JSON.stringify({ ...v, seed: "" }));
+      expect(v.zoom).toBeGreaterThanOrEqual(1);
+      expect(v.zoom).toBeLessThanOrEqual(spec.variation.zoomMax);
+      expect(Math.abs(v.speed - 1)).toBeLessThanOrEqual(spec.variation.speedDelta + 1e-9);
+      expect(v.trimStartMs).toBeLessThanOrEqual(spec.variation.trimMaxMs);
+      expect(v.mirror).toBe(false);
+      expect(["Original hook", "Alt A", "Alt B", "Pool 1", "Pool 2"]).toContain(v.hookTexts.h1);
+    }
+    expect(seen.size).toBe(25);
+  });
+
+  it("salt nou = varianta noua", () => {
+    const a = generateVariant({ videoId: "v1", page: page("p1", "a"), spec, hooks });
+    const b = generateVariant({ videoId: "v1", page: page("p1", "b"), spec, hooks });
+    expect(a.zoom).not.toBe(b.zoom);
+  });
+});

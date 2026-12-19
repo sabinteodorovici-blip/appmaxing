@@ -1,0 +1,49 @@
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { getDb, schema } from "../db/client";
+import { newId } from "@/lib/utils";
+
+const { pages } = schema;
+export type Page = typeof pages.$inferSelect;
+
+export const pageInput = z.object({
+  name: z.string().min(1).max(120),
+  platform: z.enum(["facebook", "instagram", "youtube", "tiktok"]).default("facebook"),
+  handle: z.string().max(120).nullish(),
+  defaultTemplateId: z.string().nullish(),
+  hookPool: z.array(z.string().max(200)).max(100).default([]),
+  allowMirror: z.boolean().default(false),
+  active: z.boolean().default(true),
+});
+
+export function listPages(onlyActive = false) {
+  const rows = getDb().select().from(pages).orderBy(asc(pages.createdAt)).all();
+  return onlyActive ? rows.filter((p) => p.active) : rows;
+}
+
+export function getPage(id: string) {
+  return getDb().select().from(pages).where(eq(pages.id, id)).get() ?? null;
+}
+
+export function createPage(input: z.input<typeof pageInput>) {
+  const data = pageInput.parse(input);
+  const id = newId("pg");
+  getDb()
+    .insert(pages)
+    .values({ id, ...data, variantSalt: crypto.randomUUID().slice(0, 8) })
+    .run();
+  return getPage(id)!;
+}
+
+export function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean }) {
+  const { regenerateSalt, ...rest } = input;
+  const data = pageInput.partial().parse(rest);
+  const patch: Partial<Page> = { ...data };
+  if (regenerateSalt) patch.variantSalt = crypto.randomUUID().slice(0, 8);
+  getDb().update(pages).set(patch).where(eq(pages.id, id)).run();
+  return getPage(id);
+}
+
+export function deletePage(id: string) {
+  getDb().delete(pages).where(eq(pages.id, id)).run();
+}
