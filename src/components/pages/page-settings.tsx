@@ -118,11 +118,11 @@ export function PageSettings({ page, templates, workspaces, connected }: { page:
             <RefreshCw className="h-3.5 w-3.5" /> New seed
           </Button>
           <Button size="sm" variant="danger" onClick={async () => {
-            if (!confirm(`Delete ${page.name}? Its scheduled posts are removed too.`)) return;
+            if (!confirm(`Remove ${page.name}? Its scheduled posts are removed too, and it won't come back when the Meta account syncs.`)) return;
             await api(`/api/pages/${page.id}`, { method: "DELETE" });
             router.push("/pages");
             router.refresh();
-          }}><Trash2 className="h-3.5 w-3.5" /> Delete Page</Button>
+          }}><Trash2 className="h-3.5 w-3.5" /> Remove Page</Button>
         </div>
       </div>
     </div>

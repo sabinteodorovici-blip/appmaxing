@@ -6,6 +6,7 @@ import { newId } from "@/lib/utils";
 import { decrypt, encrypt } from "./crypto";
 import { graphGet, graphGetAll, MetaError } from "./graph";
 import { currentUid, ownedBy } from "../scope";
+import { getRemovedPages, removedRef } from "../services/settings";
 
 const { metaAccounts, pages } = schema;
 export type MetaAccount = typeof metaAccounts.$inferSelect;
@@ -212,12 +213,13 @@ export async function syncAccount(accountId: string, opts: { workspaceId?: strin
 
   const res: SyncResult = { facebook: 0, instagram: 0, created: 0, linked: 0, lost: 0 };
   const seen = new Set<string>();
+  const removed = new Set(await getRemovedPages(acc.ownerId));
   const now = Date.now();
   const db = getDb();
 
   for (const fp of list) {
     const canPost = !fp.tasks || fp.tasks.includes("CREATE_CONTENT") || fp.tasks.includes("MANAGE");
-    const fbRow = await upsertConnectedPage(res, {
+    const fbRow = removed.has(removedRef("facebook", fp.id)) ? null : await upsertConnectedPage(res, {
       platform: "facebook",
       externalId: fp.id,
       name: fp.name,
@@ -231,11 +233,13 @@ export async function syncAccount(accountId: string, opts: { workspaceId?: strin
       linkedPageId: null,
       now,
     });
-    seen.add(fbRow.id);
-    res.facebook++;
+    if (fbRow) {
+      seen.add(fbRow.id);
+      res.facebook++;
+    }
 
     const ig = fp.instagram_business_account;
-    if (ig) {
+    if (ig && !removed.has(removedRef("instagram", ig.id))) {
       const igRow = await upsertConnectedPage(res, {
         platform: "instagram",
         externalId: ig.id,
@@ -248,7 +252,7 @@ export async function syncAccount(accountId: string, opts: { workspaceId?: strin
         accountId,
         ownerId: acc.ownerId,
         workspaceId: opts.workspaceId ?? null,
-        linkedPageId: fbRow.id,
+        linkedPageId: fbRow?.id ?? null,
         now,
       });
       seen.add(igRow.id);

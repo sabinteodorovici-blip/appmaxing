@@ -215,6 +215,18 @@ describe("Meta: conectare si publicare", async () => {
     expect(chk.ok).toBe(true);
   });
 
+  it("o Pagina eliminata nu revine la sincronizare, pana e permisa din nou", async () => {
+    const { deletePages, restoreRemovedPages, countRemovedPages } = await import("@/server/services/pages");
+    const [acc] = await accounts.listAccounts();
+    expect(await deletePages([(await byExt("facebook", "P2")).id])).toBe(1);
+    await accounts.syncAccount(acc.id);
+    expect(await byExt("facebook", "P2")).toBeUndefined();
+    expect(await countRemovedPages()).toBe(1);
+    await restoreRemovedPages();
+    await accounts.syncAccount(acc.id);
+    expect((await byExt("facebook", "P2")).tokenStatus).toBe("ok");
+  });
+
   it("publica un Reel pe Pagina Facebook (cu reluare upload si comentariu)", async () => {
     const p1 = (await byExt("facebook", "P1"));
     expect(metaPublisher.canPublish(p1)).toBe(true);

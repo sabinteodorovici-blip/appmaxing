@@ -4,6 +4,7 @@ import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
 import { isValidTimezone } from "@/lib/timezone";
 import { currentUid, ownedBy } from "../scope";
+import { addRemovedPages, clearRemovedPages, getRemovedPages, removedRef } from "./settings";
 
 const { pages } = schema;
 export type Page = typeof pages.$inferSelect;
@@ -81,10 +82,34 @@ export async function updatePage(id: string, input: Partial<z.input<typeof pageI
   return getPage(id);
 }
 
+/**
+ * Sterge Pagina. Daca era conectata la Meta, o tinem minte ca eliminata,
+ * ca sincronizarea urmatoare sa nu o readauge.
+ */
 export async function deletePage(id: string) {
-  await getDb()
-    .delete(pages)
-    .where(and(eq(pages.id, id), await ownedBy(pages.ownerId)));
+  return (await deletePages([id])) > 0;
+}
+
+export async function deletePages(ids: string[]) {
+  let n = 0;
+  for (const id of ids) {
+    const p = await getPage(id);
+    if (!p) continue;
+    if (p.externalId) await addRemovedPages(p.ownerId, [removedRef(p.platform, p.externalId)]);
+    await getDb().delete(pages).where(eq(pages.id, p.id));
+    n++;
+  }
+  return n;
+}
+
+/** Cate Pagini conectate a eliminat contul curent (pot fi aduse inapoi). */
+export async function countRemovedPages() {
+  return (await getRemovedPages(await currentUid())).length;
+}
+
+/** Permite din nou Paginile eliminate; revin la urmatorul Refresh al contului Meta. */
+export async function restoreRemovedPages() {
+  await clearRemovedPages(await currentUid());
 }
 
 /** Muta mai multe Pagini intr-un workspace (null = fara workspace). */
