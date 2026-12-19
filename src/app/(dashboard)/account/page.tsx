@@ -11,7 +11,7 @@ export default async function AccountPage() {
   return (
     <>
       <PageHeader title="Account settings" subtitle={user.role === "admin" ? "You are an admin." : undefined} />
-      <AccountForm name={user.name} email={user.email} />
+      <AccountForm name={user.name} email={user.email} hasPassword={user.hasPassword} />
     </>
   );
 }

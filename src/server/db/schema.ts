@@ -14,7 +14,10 @@ export const users = pgTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(), // lowercase
   name: text("name").notNull(),
-  passwordHash: text("password_hash").notNull(),
+  passwordHash: text("password_hash").notNull(), // "" pentru conturile create doar cu Google/Facebook
+  googleId: text("google_id").unique(),
+  facebookId: text("facebook_id").unique(),
+  avatarUrl: text("avatar_url"),
   role: text("role").notNull().default("user"), // admin | user
   status: text("status").notNull().default("active"), // active | disabled
   lastLoginAt: ms("last_login_at"),
