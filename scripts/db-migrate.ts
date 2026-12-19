@@ -19,6 +19,16 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error("[db] migrarea a esuat:", (e as Error).message);
+  const err = e as Error & { cause?: Error & { code?: string } };
+  console.error("[db] migrarea a esuat:", err.message);
+  const cause = err.cause;
+  if (cause) {
+    console.error(`[db] cauza: ${cause.message}${cause.code ? ` (cod ${cause.code})` : ""}`);
+    if (/password authentication failed/i.test(cause.message)) {
+      console.error("[db] Parola din DATABASE_URL / DIRECT_DATABASE_URL e gresita (Supabase > Database > Reset password).");
+    } else if (/tenant or user not found/i.test(cause.message)) {
+      console.error("[db] Host-ul pooler-ului nu se potriveste cu proiectul. Copiaza din nou URL-ul din Supabase > Connect.");
+    }
+  }
   process.exit(1);
 });
