@@ -200,6 +200,7 @@ export function PagesTable({ pages, workspaces, days = 7, hideWorkspace = false,
                         <span className="block max-w-[220px] truncate font-medium hover:underline">{p.name}</span>
                         <span className="flex items-center gap-1.5 text-xs text-subtle">
                           <PlatformIcon platform={p.platform} className="h-3 w-3" /> {PLATFORM_NAMES[p.platform] ?? p.platform}
+                          {p.hidden && <span className="rounded bg-violet/20 px-1.5 text-[10px] font-medium text-[#b9a8ff]">Hidden</span>}
                           {!hideWorkspace && p.workspaceName && <><span>·</span><span className="truncate">{p.workspaceName}</span></>}
                         </span>
                       </span>

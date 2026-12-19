@@ -9,6 +9,8 @@ import { getPage, listPages, type Page } from "./pages";
 import { getTemplate } from "./templates";
 import * as storage from "../storage";
 import { ownedBy } from "../scope";
+import { countOverlayUse, overlaysFor } from "./content";
+import { templateAllowed, firstAllowedTemplate } from "./templates";
 
 const { renders, pages, edits, videos } = schema;
 export type Render = typeof renders.$inferSelect;
@@ -19,13 +21,40 @@ async function specFor(edit: Edit, page: Page | null) {
     const tpl = await getTemplate(page.defaultTemplateId);
     if (tpl) return mergeSpec(tpl.spec, edit.overrides);
   }
+  // Template-ul editului nu e permis in workspace-ul Paginii: folosim template-ul implicit al Paginii
+  // sau primul template permis acolo.
+  if (page?.workspaceId && edit.templateId) {
+    const tpl = await getTemplate(edit.templateId);
+    if (tpl && !templateAllowed(tpl, page.workspaceId)) {
+      const pageTpl = page.defaultTemplateId ? await getTemplate(page.defaultTemplateId) : null;
+      const alt = pageTpl && templateAllowed(pageTpl, page.workspaceId) ? pageTpl : await firstAllowedTemplate(page.workspaceId, edit.ownerId);
+      if (alt) return mergeSpec(alt.spec, edit.overrides);
+    }
+  }
   return resolveEditSpec(edit);
+}
+
+/** Varianta pentru (edit, Pagina), cu overlay-urile workspace-ului si repurposing-ul Paginii. */
+async function variantForPage(edit: Edit, page: Page, spec: Awaited<ReturnType<typeof specFor>>, nonce?: string) {
+  const ov = await overlaysFor(page, edit.videoId);
+  const params = generateVariant({
+    videoId: edit.videoId,
+    page,
+    spec,
+    hooks: edit.hooks,
+    contentOverlays: ov.content.map((o) => o.text),
+    accountOverlays: ov.account.map((o) => o.text),
+    nonce,
+  });
+  const chosen = new Set(Object.values(params.hookTexts));
+  const used = [...ov.content, ...ov.account].filter((o) => chosen.has(o.text.trim())).map((o) => o.id);
+  return { params, used };
 }
 
 export async function variantFor(edit: Edit, page: Page | null): Promise<VariantParams> {
   const spec = await specFor(edit, page);
   if (!page) return { ...IDENTITY_VARIANT, hookTexts: Object.fromEntries(edit.hooks.map((h) => [h.id, h.text])) };
-  return generateVariant({ videoId: edit.videoId, page, spec, hooks: edit.hooks });
+  return (await variantForPage(edit, page, spec, "preview")).params;
 }
 
 /**
@@ -48,9 +77,13 @@ export async function enqueueRenders(editId: string, pageIds: string[] | "all" |
   for (const page of targets) {
     const id = newId("rnd");
     const spec = await specFor(edit, page);
-    const variantParams = page
-      ? generateVariant({ videoId: edit.videoId, page, spec, hooks: edit.hooks })
-      : await variantFor(edit, null);
+    let variantParams: VariantParams;
+    if (page) {
+      // Cu repurposing, fiecare randare primeste alt nonce = alt fisier la fiecare upload.
+      const v = await variantForPage(edit, page, spec, page.repurpose ? id : undefined);
+      variantParams = v.params;
+      await countOverlayUse(v.used);
+    } else variantParams = await variantFor(edit, null);
     await db
       .insert(renders)
       .values({ id, ownerId: edit.ownerId, editId, pageId: page?.id ?? null, batchId, variantParams, specSnapshot: spec, status: "queued" });

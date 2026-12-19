@@ -129,13 +129,25 @@ export async function getDefaultTemplate(ownerId?: string | null) {
   return def ?? (await firstTemplate())!;
 }
 
+/** Template-ul poate fi folosit in workspace-ul dat? (lista goala = peste tot) */
+export function templateAllowed(t: Pick<Template, "workspaceIds">, workspaceId: string | null | undefined) {
+  return !t.workspaceIds?.length || (!!workspaceId && t.workspaceIds.includes(workspaceId));
+}
+
+/** Primul template permis in workspace (pentru proprietarul dat; worker-ul ruleaza ca sistem). */
+export async function firstAllowedTemplate(workspaceId: string, ownerId: string | null) {
+  const own = ownerId ? eq(templates.ownerId, ownerId) : isNull(templates.ownerId);
+  const rows = await getDb().select().from(templates).where(own).orderBy(desc(templates.isDefault), asc(templates.createdAt));
+  return rows.find((t) => t.workspaceIds.includes(workspaceId)) ?? rows.find((t) => templateAllowed(t, workspaceId)) ?? null;
+}
+
 export async function createTemplate(name: string, spec: unknown) {
   const id = newId("tpl");
   await getDb().insert(templates).values({ id, ownerId: await currentUid(), name, spec: templateSpecSchema.parse(spec) });
   return (await getTemplate(id))!;
 }
 
-export async function updateTemplate(id: string, data: { name?: string; spec?: unknown; isDefault?: boolean }) {
+export async function updateTemplate(id: string, data: { name?: string; spec?: unknown; isDefault?: boolean; workspaceIds?: string[] }) {
   const db = getDb();
   const cur = await getTemplate(id);
   if (!cur) return null;
@@ -144,6 +156,11 @@ export async function updateTemplate(id: string, data: { name?: string; spec?: u
   if (data.spec) {
     patch.spec = templateSpecSchema.parse(data.spec) as TemplateSpec;
     patch.version = cur.version + 1;
+  }
+  if (data.workspaceIds) {
+    const ws = await getDb().select({ id: schema.workspaces.id }).from(schema.workspaces).where(await ownedBy(schema.workspaces.ownerId));
+    const ok = new Set(ws.map((w) => w.id));
+    patch.workspaceIds = [...new Set(data.workspaceIds)].filter((w) => ok.has(w));
   }
   if (data.isDefault) {
     await db.update(templates).set({ isDefault: false }).where(and(eq(templates.isDefault, true), await ownedBy(templates.ownerId)));

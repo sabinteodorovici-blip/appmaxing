@@ -15,13 +15,53 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 type Sample = { id: string; title: string; width: number; height: number; durationMs: number; proxyUrl: string | null; thumbUrl: string | null; words: Word[] };
-const TABS = ["hook", "captions", "logo", "crop", "variation", "export"] as const;
-const LABEL: Record<(typeof TABS)[number], string> = { hook: "Hook", captions: "Captions", logo: "Logo", crop: "Crop", variation: "Variants", export: "Export" };
+const TABS = ["hook", "captions", "logo", "crop", "variation", "export", "workspaces"] as const;
+const LABEL: Record<(typeof TABS)[number], string> = { hook: "Hook", captions: "Captions", logo: "Logo", crop: "Crop", variation: "Variants", export: "Export", workspaces: "Workspaces" };
 
-export function TemplateEditor({ template, samples, logos: initialLogos }: {
-  template: { id: string; name: string; spec: TemplateSpec; isDefault: boolean };
+type Ws = { id: string; name: string; color: string };
+
+/** Workspace-urile in care e permis template-ul (niciunul ales = toate). */
+function WorkspacesPanel({ templateId, workspaces, initial }: { templateId: string; workspaces: Ws[]; initial: string[] }) {
+  const [sel, setSel] = useState<Set<string>>(new Set(initial));
+  const toast = useToast();
+  const router = useRouter();
+  const save = async (next: Set<string>) => {
+    setSel(next);
+    try {
+      await api(`/api/templates/${templateId}`, { method: "PATCH", json: { workspaceIds: [...next] } });
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">
+        Choose where this template may be used. With none selected it is allowed in every workspace. When a page renders with a template
+        that is not allowed in its workspace, it uses the page&apos;s default template or the first one allowed there.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {workspaces.map((w) => {
+          const on = sel.has(w.id);
+          return (
+            <button key={w.id} type="button" onClick={() => { const n = new Set(sel); if (on) n.delete(w.id); else n.add(w.id); save(n); }}
+              className={cn("flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition", on ? "border-volt bg-volt/10 text-fg" : "border-border text-muted hover:text-fg")}>
+              <span className="h-2 w-2 rounded-full" style={{ background: w.color }} />{w.name}{on && <Check className="h-3.5 w-3.5 text-volt" />}
+            </button>
+          );
+        })}
+        {workspaces.length === 0 && <span className="text-sm text-subtle">No workspaces yet.</span>}
+      </div>
+      <div className="text-xs text-subtle">{sel.size === 0 ? "Allowed in all workspaces" : `Allowed only in ${sel.size} workspace${sel.size > 1 ? "s" : ""}`}</div>
+    </div>
+  );
+}
+
+export function TemplateEditor({ template, samples, logos: initialLogos, workspaces = [] }: {
+  template: { id: string; name: string; spec: TemplateSpec; isDefault: boolean; workspaceIds?: string[] };
   samples: Sample[];
   logos: Array<{ id: string; name: string; url: string }>;
+  workspaces?: Ws[];
 }) {
   const [name, setName] = useState(template.name);
   const [spec, setSpec] = useState(template.spec);
@@ -115,6 +155,7 @@ export function TemplateEditor({ template, samples, logos: initialLogos }: {
             {tab === "crop" && <CropPanel spec={spec} patch={patch} />}
             {tab === "variation" && <VariationPanel spec={spec} patch={patch} />}
             {tab === "export" && <ExportPanel spec={spec} patch={patch} />}
+            {tab === "workspaces" && <WorkspacesPanel templateId={template.id} workspaces={workspaces} initial={template.workspaceIds ?? []} />}
           </div>
         </Card>
       </div>

@@ -12,6 +12,8 @@ import * as pagesSvc from "../services/pages";
 import * as templates from "../services/templates";
 import * as assets from "../services/assets";
 import * as posts from "../services/posts";
+import * as content from "../services/content";
+import * as workspacesSvc from "../services/workspaces";
 import { PRODUCT_STATUSES } from "../services/products";
 import type { HookItem } from "@/lib/template-schema";
 
@@ -733,6 +735,73 @@ export function createAppMaxingMcp(opts: McpOptions) {
         result.renders = await renders.enqueueRenders(e.id, target === "master" ? null : target);
       }
       return result;
+    },
+  );
+
+  // ---------------- Workspaces si continut ----------------
+
+  tool(
+    "list_workspaces",
+    "Workspace-urile (brandurile) cu Paginile lor.",
+    {},
+    async () => {
+      const [wss, pgs] = await Promise.all([workspacesSvc.listWorkspaces(), pagesSvc.listPages()]);
+      return wss.map((w) => ({ id: w.id, name: w.name, pages: pgs.filter((p) => p.workspaceId === w.id).map((p) => ({ id: p.id, name: p.name, platform: p.platform, repurpose: p.repurpose })) }));
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "assign_content",
+    "Pune clipuri intr-un workspace si, optional, le aloca unor Pagini (continutul din care posteaza).",
+    { videoIds: z.array(z.string()).min(1).max(500), workspaceId: z.string().optional(), pageIds: z.array(z.string()).max(500).optional() },
+    async ({ videoIds, workspaceId, pageIds }) => ({
+      moved: workspaceId ? await content.assignVideosToWorkspace(videoIds, workspaceId) : 0,
+      assigned: pageIds?.length ? await content.assignContentToPages(pageIds, videoIds) : 0,
+    }),
+  );
+
+  tool(
+    "add_text_overlays",
+    "Adauga hook-uri (text overlays, in engleza) pe un workspace. Fara videoIds = account overlays pentru Paginile din pageIds (gol = toate). Cu videoIds = fixate pe acele clipuri (au prioritate la randare).",
+    {
+      workspaceId: z.string(),
+      texts: z.array(z.string().min(1).max(200)).min(1).max(200),
+      tags: z.array(z.string()).max(20).optional(),
+      pageIds: z.array(z.string()).max(500).optional(),
+      videoIds: z.array(z.string()).max(500).optional(),
+    },
+    async (a) => ({ created: await content.createOverlays({ ...a, tags: a.tags ?? [], pageIds: a.pageIds ?? [] }) }),
+  );
+
+  tool(
+    "add_post_descriptions",
+    "Adauga descrieri de postare (caption-uri, in engleza) pe un workspace; se aleg automat per Pagina cand programezi fara caption.",
+    {
+      workspaceId: z.string(),
+      texts: z.array(z.string().min(1).max(2200)).min(1).max(100),
+      tags: z.array(z.string()).max(20).optional(),
+      pageIds: z.array(z.string()).max(500).optional(),
+    },
+    async (a) => ({ created: await content.createDescriptions({ ...a, tags: a.tags ?? [], pageIds: a.pageIds ?? [] }) }),
+  );
+
+  tool(
+    "update_page_profile",
+    "Bio, linkuri si repurposing pentru o Pagina. repurpose=true: fiecare upload primeste un fisier nou (taiere aleatoare 0.2-1s + mici modificari).",
+    {
+      pageId: z.string(),
+      bio: z.string().max(500).nullable().optional(),
+      bioLink: z.string().max(500).nullable().optional(),
+      profileUrl: z.string().max(500).nullable().optional(),
+      storyLink: z.string().max(500).nullable().optional(),
+      repurpose: z.boolean().optional(),
+    },
+    async ({ pageId, ...rest }) => {
+      const clean = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+      const p = await pagesSvc.updatePage(pageId, clean);
+      if (!p) throw new Error("Pagina inexistenta");
+      return { id: p.id, name: p.name, bio: p.bio, bioLink: p.bioLink, profileUrl: p.profileUrl, storyLink: p.storyLink, repurpose: p.repurpose };
     },
   );
 

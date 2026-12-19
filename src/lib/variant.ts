@@ -14,6 +14,7 @@ export type VariantParams = {
   trimEndMs: number; // taiat in plus la final
   captionHighlight: string | null;
   hookTexts: Record<string, string>; // hookId -> text ales
+  repurposed?: boolean; // varianta noua la fiecare upload (taiere aleatoare + mici modificari)
 };
 
 export const IDENTITY_VARIANT: VariantParams = {
@@ -61,7 +62,14 @@ export type VariantPage = {
   variantSalt: string;
   hookPool: string[];
   allowMirror: boolean;
+  repurpose?: boolean;
 };
+
+/** Textul hook-ului pus automat la un edit nou; e inlocuit de overlay-urile workspace-ului cand exista. */
+export const PLACEHOLDER_HOOK = "Wait until you see this";
+
+/** Cat se taie la final cand e pornit repurposing-ul: 0.2s, 0.3s ... 1s. */
+export const REPURPOSE_TRIM_STEPS_MS = [200, 300, 400, 500, 600, 700, 800, 900, 1000];
 
 /**
  * Parametri unici, dar reproductibili, pentru (video, Pagina).
@@ -72,9 +80,16 @@ export function generateVariant(args: {
   page: VariantPage;
   spec: TemplateSpec;
   hooks: HookItem[];
+  /** Overlay-urile workspace-ului pentru Pagina asta (account overlays). */
+  accountOverlays?: string[];
+  /** Overlay-urile fixate pe clip (content overlays); au prioritate fata de cele de cont. */
+  contentOverlays?: string[];
+  /** Cu repurposing pornit: valoare noua la fiecare randare, ca fiecare upload sa fie alt fisier. */
+  nonce?: string;
 }): VariantParams {
   const { videoId, page, spec, hooks } = args;
-  const seed = `${videoId}:${page.id}:${page.variantSalt}`;
+  const repurpose = !!page.repurpose;
+  const seed = `${videoId}:${page.id}:${page.variantSalt}${repurpose ? `:${args.nonce ?? "r"}` : ""}`;
   const rnd = prng(hash32(seed));
   const v = spec.variation;
   const between = (lo: number, hi: number) => lo + (hi - lo) * rnd();
@@ -89,36 +104,52 @@ export function generateVariant(args: {
   const saturation = round(1 + between(-v.colorJitter * 1.5, v.colorJitter * 2.5), 3);
   const mirrorRoll = rnd();
   const mirror = v.allowMirror && page.allowMirror && mirrorRoll < 0.5;
-  const trimStartMs = Math.round(between(0, v.trimMaxMs));
-  const trimEndMs = Math.round(between(0, v.trimMaxMs));
+  let trimStartMs = Math.round(between(0, v.trimMaxMs));
+  let trimEndMs = Math.round(between(0, v.trimMaxMs));
   const palette = spec.captions.highlightPalette;
   const paletteRoll = rnd();
   const captionHighlight =
     v.rotateCaptionColor && palette.length > 0 ? palette[Math.floor(paletteRoll * palette.length)] : null;
 
+  const content = (args.contentOverlays ?? []).map((t) => t.trim()).filter(Boolean);
+  const account = content.length ? [] : (args.accountOverlays ?? []).map((t) => t.trim()).filter(Boolean);
   const hookTexts: Record<string, string> = {};
   hooks.forEach((h, i) => {
     const roll = rnd();
-    // Primul hook poate lua text din pool-ul Paginii; restul doar din variantele hook-ului.
-    const options = [h.text, ...h.variants, ...(i === 0 ? page.hookPool : [])]
-      .map((t) => t.trim())
-      .filter(Boolean);
+    // Primul hook poate lua text din pool-ul Paginii si din overlay-urile workspace-ului; restul doar din variantele lui.
+    const extra = i === 0 ? [...content, ...page.hookPool, ...account] : [];
+    const own = h.text.trim() === PLACEHOLDER_HOOK && extra.length ? [] : [h.text];
+    const options = [...new Set([...own, ...h.variants, ...extra].map((t) => t.trim()).filter(Boolean))];
     hookTexts[h.id] = options.length ? options[Math.floor(roll * options.length)] : h.text;
   });
 
+  // Repurposing: taiem 0.2-1s de la final, putin de la inceput si fortam mici diferente de viteza, zoom si culoare,
+  // ca platforma sa vada fiecare upload ca video nou.
+  let rz = zoom, rs = speed, rb = brightness, rsat = saturation;
+  if (repurpose) {
+    trimEndMs = REPURPOSE_TRIM_STEPS_MS[Math.floor(rnd() * REPURPOSE_TRIM_STEPS_MS.length)];
+    trimStartMs = Math.round(between(0, 250) / 10) * 10;
+    const sign = rnd() < 0.5 ? -1 : 1;
+    rs = round(1 + sign * between(0.01, 0.03), 3);
+    rz = round(Math.max(zoom, between(1.015, 1.05)));
+    rb = round(between(-0.025, 0.025), 3);
+    rsat = round(1 + between(-0.04, 0.06), 3);
+  }
+
   return {
     seed,
-    zoom,
-    offsetX,
-    offsetY,
-    speed,
-    brightness,
+    zoom: rz,
+    offsetX: rz > 1 && zoomRoom === 0 ? round(between(-1, 1) * 0.5) : offsetX,
+    offsetY: rz > 1 && zoomRoom === 0 ? round(between(-1, 1) * 0.3) : offsetY,
+    speed: rs,
+    brightness: rb,
     contrast,
-    saturation,
+    saturation: rsat,
     mirror,
     trimStartMs,
     trimEndMs,
     captionHighlight,
     hookTexts,
+    ...(repurpose ? { repurposed: true } : {}),
   };
 }

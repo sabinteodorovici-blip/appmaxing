@@ -38,6 +38,9 @@ async function hmac(data: string) {
   return toHex(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
 }
 
+/** Semnatura HMAC pentru alte cookie-uri semnate (ex. deblocarea paginilor ascunse). */
+export const signValue = hmac;
+
 /** Comparatie in timp constant (sa nu se poata ghici caracter cu caracter). */
 export function safeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
@@ -80,7 +83,7 @@ export function checkBearer(req: Request, token: string | undefined) {
   return bearerOk(req.headers.get("authorization") ?? "", req.url, token);
 }
 
-function readCookie(cookieHeader: string, name: string) {
+export function readCookie(cookieHeader: string, name: string) {
   const m = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
 }

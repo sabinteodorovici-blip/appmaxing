@@ -18,7 +18,7 @@ import { api, uploadFile } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
-type Tpl = { id: string; name: string; spec: TemplateSpec; isDefault: boolean };
+type Tpl = { id: string; name: string; spec: TemplateSpec; isDefault: boolean; workspaceIds?: string[] };
 type EditState = {
   id: string;
   name: string;
@@ -47,8 +47,11 @@ export function Editor(props: {
   templates: Tpl[];
   logos: Array<{ id: string; name: string; url: string }>;
   pages: Array<{ id: string; name: string; platform: string }>;
+  workspaces?: Array<{ id: string; name: string }>;
+  workspaceId?: string | null;
 }) {
   const [edit, setEdit] = useState(props.edit);
+  const [ws, setWs] = useState(props.workspaceId ?? "");
   const [logos, setLogos] = useState(props.logos);
   const [tab, setTab] = useState<Tab>("hook");
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving">("saved");
@@ -192,14 +195,24 @@ export function Editor(props: {
         <div className="space-y-6">
           <Card>
             <div className="flex flex-wrap items-end gap-3 border-b border-border p-5">
+              {!!props.workspaces?.length && (
+                <Field label="Workspace" className="w-48">
+                  <Select value={ws} onChange={(e) => setWs(e.target.value)}>
+                    <option value="">All templates</option>
+                    {props.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </Select>
+                </Field>
+              )}
               <Field label="Template" className="w-64">
                 <Select value={tpl.id} onChange={(e) => setEdit({ ...edit, templateId: e.target.value })}>
-                  {props.templates.map((t) => <option key={t.id} value={t.id}>{t.name}{t.isDefault ? " (implicit)" : ""}</option>)}
+                  {props.templates
+                    .filter((t) => t.id === tpl.id || !ws || !t.workspaceIds?.length || t.workspaceIds.includes(ws))
+                    .map((t) => <option key={t.id} value={t.id}>{t.name}{t.isDefault ? " (default)" : ""}</option>)}
                 </Select>
               </Field>
               {overrideCount > 0 && (
                 <>
-                  <Badge tone="violet">{overrideCount} modificari fata de template</Badge>
+                  <Badge tone="violet">{overrideCount} changes from the template</Badge>
                   <Button size="sm" variant="ghost" onClick={() => setEdit({ ...edit, overrides: {} })}><Undo2 className="h-3.5 w-3.5" /> Reset</Button>
                   <Button size="sm" variant="ghost" onClick={saveAsTemplate}><Save className="h-3.5 w-3.5" /> Save as template</Button>
                 </>

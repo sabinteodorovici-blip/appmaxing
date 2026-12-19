@@ -53,7 +53,7 @@ function adminEmails() {
 }
 
 /** Datele create inainte de conturi (fara proprietar) trec la primul admin. */
-const OWNED_TABLES = ["products", "videos", "templates", "meta_accounts", "pages", "assets", "edits", "renders", "posts", "post_targets", "workspaces"];
+const OWNED_TABLES = ["products", "videos", "templates", "meta_accounts", "pages", "assets", "edits", "renders", "posts", "post_targets", "workspaces", "text_overlays", "post_descriptions", "page_content"];
 
 export async function claimOrphanData(uid: string) {
   const db = getDb();

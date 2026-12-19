@@ -9,6 +9,8 @@ import { AddPageButton } from "@/components/pages/page-settings";
 import { AddPagesToWorkspace, EditWorkspaceButtons } from "@/components/workspaces/workspace-dialogs";
 import { pageStats } from "@/server/services/analytics";
 import { getWorkspace, listWorkspaces } from "@/server/services/workspaces";
+import { vaultUnlocked } from "@/server/vault";
+import { me } from "@/server/services/users";
 import { listTemplates } from "@/server/services/templates";
 import { compact } from "@/lib/utils";
 
@@ -37,7 +39,7 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ id
           <EditWorkspaceButtons workspace={{ id: ws.id, name: ws.name, color: ws.color, notes: ws.notes }} />
           <RefreshStatsButton />
           <AddPagesToWorkspace workspaceId={ws.id} pages={others} />
-          <AddPageButton templates={templates.map((t) => ({ id: t.id, name: t.name }))} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))} defaultWorkspace={ws.id} />
+          <AddPageButton templates={templates.map((t) => ({ id: t.id, name: t.name, workspaceIds: t.workspaceIds }))} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))} defaultWorkspace={ws.id} canHide={await vaultUnlocked() && (await me())?.role === "admin"} />
           <ConnectCta workspaceId={ws.id} />
         </div>
       </div>

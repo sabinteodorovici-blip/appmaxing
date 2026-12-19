@@ -61,12 +61,12 @@ export async function uploadVideo(
   file: File,
   meta: { productId?: string; source: string },
   onProgress?: (p: number) => void,
-): Promise<{ duplicate: boolean }> {
+): Promise<{ duplicate: boolean; video?: { id: string } }> {
   const cfg = await uploadConfig();
   if (cfg.uploadMode === "proxy") {
     const qs = new URLSearchParams({ filename: file.name, source: meta.source });
     if (meta.productId) qs.set("productId", meta.productId);
-    return (await uploadFile(`/api/videos/upload?${qs}`, file, onProgress)) as { duplicate: boolean };
+    return (await uploadFile(`/api/videos/upload?${qs}`, file, onProgress)) as { duplicate: boolean; video?: { id: string } };
   }
   if (cfg.maxUploadMb && file.size > cfg.maxUploadMb * 1024 * 1024) {
     throw new Error(`File too large (${Math.round(file.size / 1048576)} MB). Limita e ${cfg.maxUploadMb} MB.`);
@@ -74,13 +74,13 @@ export async function uploadVideo(
   onProgress?.(0.01);
   const sha256 = await sha256Hex(file);
   const contentType = file.type || "video/mp4";
-  const prep = await api<{ duplicate: boolean; id?: string; key?: string; url?: string; contentType?: string }>(
+  const prep = await api<{ duplicate: boolean; video?: { id: string }; id?: string; key?: string; url?: string; contentType?: string }>(
     "/api/videos/upload/direct",
     { method: "POST", json: { filename: file.name, sha256, size: file.size, contentType } },
   );
-  if (prep.duplicate) return { duplicate: true };
+  if (prep.duplicate) return { duplicate: true, video: prep.video };
   await uploadFile(prep.url!, file, (p) => onProgress?.(0.02 + p * 0.96), { "Content-Type": prep.contentType ?? contentType });
-  return api<{ duplicate: boolean }>("/api/videos/upload/direct", {
+  return api<{ duplicate: boolean; video?: { id: string } }>("/api/videos/upload/direct", {
     method: "PATCH",
     json: { id: prep.id, key: prep.key, filename: file.name, sha256, productId: meta.productId || null, source: meta.source },
   });
