@@ -7,10 +7,20 @@ import { templateSpecSchema, type TemplateSpec } from "@/lib/template-schema";
 const { templates } = schema;
 export type Template = typeof templates.$inferSelect;
 
+/** Doar text hook, fara subtitrari: nu are nevoie de transcriere (Whisper). */
+export const HOOKS_ONLY_NAME = "Hooks Only";
+
 export const STARTER_TEMPLATES: Array<{ name: string; spec: unknown; isDefault?: boolean }> = [
   {
-    name: "Volt Bold",
+    name: HOOKS_ONLY_NAME,
     isDefault: true,
+    spec: {
+      hook: { font: "Anton", size: 92, color: "#FFFFFF", outlineColor: "#000000", outlineWidth: 7, y: 0.17, animation: "pop" },
+      captions: { enabled: false },
+    },
+  },
+  {
+    name: "Volt Bold",
     spec: {
       hook: { font: "Anton", size: 92, color: "#FFFFFF", outlineColor: "#000000", outlineWidth: 7, y: 0.17, animation: "pop" },
       captions: { font: "Poppins ExtraBold", size: 74, highlightColor: "#B8FF3C", y: 0.66, maxWords: 3 },
@@ -50,6 +60,21 @@ export async function seedTemplates() {
       await db
         .insert(templates)
         .values({ id: newId("tpl"), ownerId: uid, name: t.name, spec: templateSpecSchema.parse(t.spec), isDefault: !!t.isDefault });
+    }
+  } else if (uid) {
+    // Conturile create inainte de "Hooks Only" il primesc o singura data, ca template implicit.
+    const own = eq(templates.ownerId, uid);
+    const [has] = await db
+      .select({ id: templates.id })
+      .from(templates)
+      .where(and(own, eq(templates.name, HOOKS_ONLY_NAME)))
+      .limit(1);
+    if (!has) {
+      const t = STARTER_TEMPLATES[0];
+      await db.update(templates).set({ isDefault: false }).where(own);
+      await db
+        .insert(templates)
+        .values({ id: newId("tpl"), ownerId: uid, name: t.name, spec: templateSpecSchema.parse(t.spec), isDefault: true });
     }
   }
   seeded.add(key);
