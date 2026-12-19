@@ -1,4 +1,5 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { ownedBy } from "../scope";
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
@@ -18,7 +19,7 @@ export function defaultHooks(angles: string[] = []): HookItem[] {
 
 export async function createEdit(videoId: string, templateId?: string | null) {
   const v = await getVideo(videoId);
-  if (!v) throw new Error("Video inexistent");
+  if (!v) throw new Error("Video not found");
   const [product] = v.productId
     ? await getDb().select({ angles: products.angles }).from(products).where(eq(products.id, v.productId)).limit(1)
     : [];
@@ -28,6 +29,7 @@ export async function createEdit(videoId: string, templateId?: string | null) {
     .insert(edits)
     .values({
       id,
+      ownerId: v.ownerId,
       videoId,
       templateId: tpl?.id ?? null,
       name: v.title,
@@ -38,7 +40,11 @@ export async function createEdit(videoId: string, templateId?: string | null) {
 }
 
 export async function getEdit(id: string) {
-  const [row] = await getDb().select().from(edits).where(eq(edits.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(edits)
+    .where(and(eq(edits.id, id), await ownedBy(edits.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 
@@ -47,11 +53,16 @@ export async function listEdits() {
     .select({ edit: edits, video: videos })
     .from(edits)
     .innerJoin(videos, eq(edits.videoId, videos.id))
+    .where(await ownedBy(edits.ownerId))
     .orderBy(desc(edits.updatedAt));
 }
 
 export async function editsForVideo(videoId: string) {
-  return getDb().select().from(edits).where(eq(edits.videoId, videoId)).orderBy(desc(edits.updatedAt));
+  return getDb()
+    .select()
+    .from(edits)
+    .where(and(eq(edits.videoId, videoId), await ownedBy(edits.ownerId)))
+    .orderBy(desc(edits.updatedAt));
 }
 
 export const editUpdateInput = z.object({
@@ -65,6 +76,7 @@ export const editUpdateInput = z.object({
 
 export async function updateEdit(id: string, input: z.input<typeof editUpdateInput>) {
   const data = editUpdateInput.parse(input);
+  if (!(await getEdit(id))) return null;
   await getDb()
     .update(edits)
     .set({ ...data, updatedAt: Date.now() })
@@ -73,11 +85,13 @@ export async function updateEdit(id: string, input: z.input<typeof editUpdateInp
 }
 
 export async function deleteEdit(id: string) {
-  await getDb().delete(edits).where(eq(edits.id, id));
+  await getDb()
+    .delete(edits)
+    .where(and(eq(edits.id, id), await ownedBy(edits.ownerId)));
 }
 
 /** Spec-ul final al unui edit: template-ul ales (sau cel implicit) + suprascrierile. */
 export async function resolveEditSpec(edit: Edit) {
-  const tpl = (edit.templateId && (await getTemplate(edit.templateId))) || (await getDefaultTemplate());
+  const tpl = (edit.templateId && (await getTemplate(edit.templateId))) || (await getDefaultTemplate(edit.ownerId));
   return mergeSpec(tpl.spec, edit.overrides);
 }

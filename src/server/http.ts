@@ -18,8 +18,10 @@ export async function handle(fn: () => Promise<Response> | Response) {
     if (e instanceof ZodError) {
       return err(e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "), 422);
     }
+    const status = (e as { status?: number }).status;
+    if (status === 401 || status === 403 || status === 404) return err((e as Error).message, status);
     console.error(e);
-    return err((e as Error).message ?? "Eroare", 500);
+    return err((e as Error).message ?? "Error", 500);
   }
 }
 

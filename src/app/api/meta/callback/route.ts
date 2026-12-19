@@ -5,21 +5,24 @@ import { config } from "@/server/config";
 /** Facebook redirectioneaza aici dupa login (Valid OAuth Redirect URI in app-ul Meta). */
 export async function GET(req: NextRequest) {
   const q = new URL(req.url).searchParams;
+  const backRaw = decodeURIComponent(req.cookies.get("meta_oauth_back")?.value ?? "") || "/connections";
+  const backPath = backRaw.startsWith("/") && !backRaw.startsWith("//") ? backRaw : "/connections";
   const back = (params: Record<string, string>) => {
-    const res = NextResponse.redirect(`${config.appUrl}/connections?${new URLSearchParams(params)}`);
-    res.cookies.delete({ name: "meta_oauth_state", path: "/api/meta" });
-    res.cookies.delete({ name: "meta_oauth_label", path: "/api/meta" });
+    const sep = backPath.includes("?") ? "&" : "?";
+    const res = NextResponse.redirect(`${config.appUrl}${backPath}${sep}${new URLSearchParams(params)}`);
+    for (const name of ["meta_oauth_state", "meta_oauth_label", "meta_oauth_ws", "meta_oauth_back"]) res.cookies.delete({ name, path: "/api/meta" });
     return res;
   };
-  if (q.get("error")) return back({ error: q.get("error_description") ?? q.get("error_reason") ?? "Login anulat" });
+  if (q.get("error")) return back({ error: q.get("error_description") ?? q.get("error_reason") ?? "Login canceled" });
   const state = req.cookies.get("meta_oauth_state")?.value;
-  if (!state || state !== q.get("state")) return back({ error: "Sesiunea de login a expirat sau nu se potriveste. Incearca din nou." });
+  if (!state || state !== q.get("state")) return back({ error: "The login session expired or doesn't match. Try again." });
   const code = q.get("code");
-  if (!code) return back({ error: "Facebook nu a trimis codul de autorizare" });
+  if (!code) return back({ error: "Facebook did not send the authorization code" });
   try {
     const label = decodeURIComponent(req.cookies.get("meta_oauth_label")?.value ?? "") || null;
+    const workspaceId = req.cookies.get("meta_oauth_ws")?.value || null;
     const { token, expiresAt } = await exchangeCode(code);
-    const { account, sync } = await connectWithToken(token, { label, expiresAt });
+    const { account, sync } = await connectWithToken(token, { label, expiresAt, workspaceId });
     return back({
       ok: account.name,
       fb: String(sync.facebook),

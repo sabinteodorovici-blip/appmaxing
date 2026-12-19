@@ -108,7 +108,7 @@ describe("composer + scheduler + publicare mock", async () => {
     await drainPublish();
     const after = (await db.select().from(schema.postTargets).where(eq(schema.postTargets.id, t.id)).limit(1))[0]!;
     expect(after.status).toBe("scheduled");
-    expect(after.error).toContain("Reincerc automat");
+    expect(after.error).toContain("Retrying automatically");
     expect(after.scheduledAt! - Date.now()).toBeGreaterThan(4 * 60_000);
     process.env.MOCK_PUBLISH_FAIL_RATE = "0";
 
@@ -155,7 +155,7 @@ describe("composer + scheduler + publicare mock", async () => {
     await drainPublish();
     const after = (await db.select().from(schema.postTargets).where(eq(schema.postTargets.id, t.id)).limit(1))[0]!;
     expect(after.status).toBe("failed");
-    expect(after.error).toMatch(/nu e conectata/);
+    expect(after.error).toMatch(/not connected/);
     await db.update(schema.pages).set({ externalId: "123", accessTokenEnc: "x", tokenStatus: "ok" }).where(eq(schema.pages.id, pageIds[0]));
     const page = (await db.select().from(schema.pages).where(eq(schema.pages.id, pageIds[0])).limit(1))[0]!;
     expect((await resolvePublisher(page)).id).toBe("meta");

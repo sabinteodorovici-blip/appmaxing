@@ -16,7 +16,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const b = await body<Action>(req);
     switch (b.action) {
       case "reschedule":
-        if (typeof b.at !== "number") return err("at lipseste");
+        if (typeof b.at !== "number") return err("at is missing");
         return ok(await rescheduleTarget(id, b.at));
       case "auto":
         return ok({ at: (await autoRescheduleTarget(id)) });
@@ -33,7 +33,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
         await setTargetCaption(id, b.caption);
         return ok({ ok: true });
       default:
-        return err("Actiune necunoscuta");
+        return err("Unknown action");
     }
   });
 }

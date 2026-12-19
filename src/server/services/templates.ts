@@ -1,4 +1,5 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { currentUid, ownedBy } from "../scope";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
 import { templateSpecSchema, type TemplateSpec } from "@/lib/template-schema";
@@ -35,46 +36,77 @@ export const STARTER_TEMPLATES: Array<{ name: string; spec: unknown; isDefault?:
   },
 ];
 
-let seeded = false;
+const seeded = new Set<string>();
 
+/** Fiecare cont primeste template-urile de start la prima folosire. */
 export async function seedTemplates() {
-  if (seeded) return;
+  const uid = await currentUid();
+  const key = uid ?? "__system__";
+  if (seeded.has(key)) return;
   const db = getDb();
-  const [any] = await db.select({ id: templates.id }).from(templates).limit(1);
+  const [any] = await db.select({ id: templates.id }).from(templates).where(await ownedBy(templates.ownerId)).limit(1);
   if (!any) {
     for (const t of STARTER_TEMPLATES) {
       await db
         .insert(templates)
-        .values({ id: newId("tpl"), name: t.name, spec: templateSpecSchema.parse(t.spec), isDefault: !!t.isDefault });
+        .values({ id: newId("tpl"), ownerId: uid, name: t.name, spec: templateSpecSchema.parse(t.spec), isDefault: !!t.isDefault });
     }
   }
-  seeded = true;
+  seeded.add(key);
 }
 
 export async function listTemplates() {
   await seedTemplates();
-  return getDb().select().from(templates).orderBy(asc(templates.createdAt));
+  return getDb()
+    .select()
+    .from(templates)
+    .where(await ownedBy(templates.ownerId))
+    .orderBy(asc(templates.createdAt));
 }
 
 export async function getTemplate(id: string) {
-  const [row] = await getDb().select().from(templates).where(eq(templates.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(templates)
+    .where(and(eq(templates.id, id), await ownedBy(templates.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 
 async function firstTemplate() {
-  const [row] = await getDb().select().from(templates).orderBy(asc(templates.createdAt)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(templates)
+    .where(await ownedBy(templates.ownerId))
+    .orderBy(asc(templates.createdAt))
+    .limit(1);
   return row ?? null;
 }
 
-export async function getDefaultTemplate() {
+/** Template-ul implicit al contului curent, sau al contului dat (worker-ul randeaza pentru toti clientii). */
+export async function getDefaultTemplate(ownerId?: string | null) {
+  if (ownerId !== undefined && (await currentUid()) === null) {
+    const own = ownerId ? eq(templates.ownerId, ownerId) : isNull(templates.ownerId);
+    const [def] = await getDb()
+      .select()
+      .from(templates)
+      .where(own)
+      .orderBy(desc(templates.isDefault), asc(templates.createdAt))
+      .limit(1);
+    if (def) return def;
+  }
   await seedTemplates();
-  const [def] = await getDb().select().from(templates).where(eq(templates.isDefault, true)).limit(1);
+  const [def] = await getDb()
+    .select()
+    .from(templates)
+    .where(and(eq(templates.isDefault, true), await ownedBy(templates.ownerId)))
+    .limit(1);
   return def ?? (await firstTemplate())!;
 }
 
 export async function createTemplate(name: string, spec: unknown) {
   const id = newId("tpl");
-  await getDb().insert(templates).values({ id, name, spec: templateSpecSchema.parse(spec) });
+  await getDb().insert(templates).values({ id, ownerId: await currentUid(), name, spec: templateSpecSchema.parse(spec) });
   return (await getTemplate(id))!;
 }
 
@@ -89,7 +121,7 @@ export async function updateTemplate(id: string, data: { name?: string; spec?: u
     patch.version = cur.version + 1;
   }
   if (data.isDefault) {
-    await db.update(templates).set({ isDefault: false }).where(eq(templates.isDefault, true));
+    await db.update(templates).set({ isDefault: false }).where(and(eq(templates.isDefault, true), await ownedBy(templates.ownerId)));
     patch.isDefault = true;
   }
   await db.update(templates).set(patch).where(eq(templates.id, id));
@@ -99,12 +131,13 @@ export async function updateTemplate(id: string, data: { name?: string; spec?: u
 export async function duplicateTemplate(id: string) {
   const t = await getTemplate(id);
   if (!t) return null;
-  return createTemplate(`${t.name} (copie)`, t.spec);
+  return createTemplate(`${t.name} (copy)`, t.spec);
 }
 
 export async function deleteTemplate(id: string) {
   const db = getDb();
   const t = await getTemplate(id);
+  if (!t) return;
   await db.delete(templates).where(eq(templates.id, id));
   if (t?.isDefault) {
     const first = await firstTemplate();

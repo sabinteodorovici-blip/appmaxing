@@ -10,20 +10,20 @@ import { useToast } from "@/components/ui/toast";
 type Rules = { globalGapMinutes: number; staggerMinMinutes: number; staggerMaxMinutes: number; gapJitterMinutes: number; horizonDays: number };
 
 const FIELDS: Array<[keyof Rules, string]> = [
-  ["staggerMinMinutes", "Esalonare min"],
-  ["staggerMaxMinutes", "Esalonare max"],
-  ["globalGapMinutes", "Pauza globala"],
+  ["staggerMinMinutes", "Stagger min"],
+  ["staggerMaxMinutes", "Stagger max"],
+  ["globalGapMinutes", "Global gap"],
   ["gapJitterMinutes", "Jitter"],
 ];
 
 export function RulesCard({ initial, mode: initialMode, connected, total }: { initial: Rules; mode: "mock" | "live"; connected: number; total: number }) {
   const [mode, setMode] = useState(initialMode);
   const changeMode = async (m: "mock" | "live") => {
-    if (m === "live" && !confirm(`Treci pe publicare LIVE? Postarile programate vor pleca pe Facebook / Instagram (${connected} din ${total} Pagini conectate).`)) return;
+    if (m === "live" && !confirm(`Switch to LIVE publishing? Scheduled posts will go out to Facebook / Instagram (${connected} of ${total} Pages connected).`)) return;
     try {
       const r = await api<{ mode: "mock" | "live" }>("/api/settings/publisher", { method: "PATCH", json: { mode: m } });
       setMode(r.mode);
-      toast(r.mode === "live" ? "Publicare LIVE activata" : "Mod test: nimic nu mai iese din aplicatie");
+      toast(r.mode === "live" ? "LIVE publishing enabled" : "Test mode: nothing leaves the app");
     } catch (e) {
       toast((e as Error).message, "error");
     }
@@ -35,11 +35,11 @@ export function RulesCard({ initial, mode: initialMode, connected, total }: { in
   const dirty = JSON.stringify(r) !== JSON.stringify(saved);
   return (
     <Card>
-      <CardHeader title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-volt" /> Reguli anti-spam</span>}
-        subtitle={mode === "live" ? "Publicare LIVE: postarile pleaca pe Paginile conectate. Paginile neconectate primesc eroare." : "Mod test (mock): nimic nu iese din aplicatie; publicarile se scriu in storage/mock-published.jsonl."} />
+      <CardHeader title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-volt" /> Anti-spam rules</span>}
+        subtitle={mode === "live" ? "LIVE publishing: posts go out to connected Pages. Unconnected Pages get an error." : "Test mode (mock): nothing leaves the app; publishes are written to storage/mock-published.jsonl."} />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <Segmented value={mode} onChange={changeMode} options={[{ value: "mock", label: "Test (mock)" }, { value: "live", label: "Live" }]} />
-        <span className={mode === "live" ? "text-xs font-medium text-volt" : "text-xs text-subtle"}>{connected}/{total} Pagini conectate</span>
+        <span className={mode === "live" ? "text-xs font-medium text-volt" : "text-xs text-subtle"}>{connected}/{total} Pages connected</span>
       </div>
       <div className="grid gap-3 p-5 sm:grid-cols-2">
         {FIELDS.map(([k, label]) => (
@@ -48,10 +48,10 @@ export function RulesCard({ initial, mode: initialMode, connected, total }: { in
           </Field>
         ))}
         <p className="text-xs leading-relaxed text-subtle sm:col-span-2">
-          Aceeasi postare pleaca pe Pagini la intervale aleatoare intre esalonarea min si max. Intre oricare doua publicari
-          (orice Pagina) trec minim pauza globala. Jitter-ul se adauga aleator peste pauza minima a fiecarei Pagini.
+          The same post goes out to your Pages at random intervals between stagger min and max. At least the global gap
+          passes between any two publishes (any Page). Jitter is added randomly on top of each Page&apos;s minimum gap.
         </p>
-        <p className="text-xs text-subtle sm:col-span-2">Limita pe zi, pauza minima, orele active si fusul orar se seteaza separat pe fiecare Pagina.</p>
+        <p className="text-xs text-subtle sm:col-span-2">Daily limit, minimum gap, active hours and time zone are set separately on each Page.</p>
         <div className="flex justify-end sm:col-span-2">
           <Button variant="primary" size="sm" disabled={!dirty || busy} onClick={async () => {
             setBusy(true);
@@ -59,13 +59,13 @@ export function RulesCard({ initial, mode: initialMode, connected, total }: { in
               const next = await api<Rules>("/api/settings/scheduler", { method: "PATCH", json: r });
               setR(next);
               setSaved(next);
-              toast("Reguli salvate. Se aplica la urmatoarele programari.");
+              toast("Rules saved. They apply to the next schedules.");
             } catch (e) {
               toast((e as Error).message, "error");
             } finally {
               setBusy(false);
             }
-          }}>Salveaza</Button>
+          }}>Save</Button>
         </div>
       </div>
     </Card>

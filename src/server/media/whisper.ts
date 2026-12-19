@@ -39,7 +39,7 @@ export function parseWhisperJson(json: WhisperJson): { language: string | null; 
 export async function transcribe(wavPath: string, outBase: string, signal?: AbortSignal) {
   if (!fs.existsSync(config.whisperModel)) {
     throw new Error(
-      `Modelul Whisper lipseste (${config.whisperModel}). Ruleaza scripts/setup-mac.sh sau seteaza WHISPER_MODEL.`,
+      `Whisper model missing (${config.whisperModel}). Run scripts/setup-mac.sh or set WHISPER_MODEL.`,
     );
   }
   fs.mkdirSync(path.dirname(outBase), { recursive: true });

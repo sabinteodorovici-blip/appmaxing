@@ -9,11 +9,11 @@ import { publisherMode } from "@/server/publish";
 import { listPages } from "@/server/services/pages";
 import { isMetaConnected } from "@/server/meta/publisher";
 
-export const metadata = { title: "Postari" };
+export const metadata = { title: "Posts" };
 
 function inText(ts: number | null) {
-  if (!ts) return "nimic programat";
-  return new Date(ts).toLocaleString("ro-RO", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  if (!ts) return "nothing scheduled";
+  return new Date(ts).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 export default async function PostsPage({ searchParams }: { searchParams: Promise<{ highlight?: string }> }) {
@@ -23,17 +23,17 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
   const pages = (await listPages(true));
   return (
     <>
-      <PageHeader title="Postari" subtitle="Coada de publicare pe Pagini: programate, publicate, esuate."
+      <PageHeader title="Posts" subtitle="The publishing queue across your Pages: scheduled, published, failed."
         action={
           <>
             <LinkButton href="/calendar" variant="secondary"><CalendarDays className="h-4 w-4" /> Calendar</LinkButton>
-            <LinkButton href="/composer" variant="primary"><PenSquare className="h-4 w-4" /> Postare noua</LinkButton>
+            <LinkButton href="/composer" variant="primary"><PenSquare className="h-4 w-4" /> New post</LinkButton>
           </>
         } />
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Programate" value={s.scheduled ?? 0} accent hint={`urmatoarea: ${inText(stats.nextAt)}`} />
-        <Stat label="Publicate" value={s.published ?? 0} hint={`${s.publishing ?? 0} in curs`} />
-        <Stat label="Esuate" value={s.failed ?? 0} hint="deschide postarea pentru detalii" />
+        <Stat label="Scheduled" value={s.scheduled ?? 0} accent hint={`next: ${inText(stats.nextAt)}`} />
+        <Stat label="Published" value={s.published ?? 0} hint={`${s.publishing ?? 0} in progress`} />
+        <Stat label="Failed" value={s.failed ?? 0} hint="open the post for details" />
         <Stat label="Draft" value={s.draft ?? 0} hint={`${s.canceled ?? 0} anulate`} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">

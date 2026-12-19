@@ -6,7 +6,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_: Request, { params }: Ctx) {
   return handle(async () => {
     const t = await getTemplate((await params).id);
-    return t ? ok(t) : err("Template inexistent", 404);
+    return t ? ok(t) : err("Template not found", 404);
   });
 }
 export async function PATCH(req: Request, { params }: Ctx) {

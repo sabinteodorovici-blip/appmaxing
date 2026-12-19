@@ -9,7 +9,7 @@ export async function PUT(req: Request) {
   return handle(async () => {
     const u = new URL(req.url);
     const filename = u.searchParams.get("filename");
-    if (!filename) return err("Lipseste filename");
+    if (!filename) return err("filename is missing");
     const tmp = await streamRequestToTemp(req, filename);
     const r = await importVideoFile({
       tmpPath: tmp,

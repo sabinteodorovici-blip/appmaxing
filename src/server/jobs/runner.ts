@@ -51,7 +51,7 @@ export async function runJob(job: Job, log: (m: string) => void = console.log) {
     } else {
       const msg = (e as Error).message ?? String(e);
       // Erorile de configurare nu se repara la reincercare.
-      const permanent = /nu a fost gasit|lipseste|nu are sunet|nesuportat|sters|necunoscut/.test(msg);
+      const permanent = /not found|missing|no audio|unsupported|deleted|unknown|nu a fost gasit|lipseste|nu are sunet|nesuportat|sters|necunoscut/i.test(msg);
       const retried = permanent ? (await fail({ ...job, attempts: job.maxAttempts }, msg), false) : await fail(job, msg);
       log(`[job] ${job.type} ${job.refId} eroare${retried ? " (reincerc)" : ""}: ${msg}`);
     }

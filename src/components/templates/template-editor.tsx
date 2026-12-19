@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 type Sample = { id: string; title: string; width: number; height: number; durationMs: number; proxyUrl: string | null; thumbUrl: string | null; words: Word[] };
 const TABS = ["hook", "captions", "logo", "crop", "variation", "export"] as const;
-const LABEL: Record<(typeof TABS)[number], string> = { hook: "Hook", captions: "Subtitrari", logo: "Logo", crop: "Crop", variation: "Variante", export: "Export" };
+const LABEL: Record<(typeof TABS)[number], string> = { hook: "Hook", captions: "Captions", logo: "Logo", crop: "Crop", variation: "Variants", export: "Export" };
 
 export function TemplateEditor({ template, samples, logos: initialLogos }: {
   template: { id: string; name: string; spec: TemplateSpec; isDefault: boolean };
@@ -61,17 +61,17 @@ export function TemplateEditor({ template, samples, logos: initialLogos }: {
           <Link href="/templates" className="rounded-lg p-2 text-muted hover:bg-card hover:text-fg"><ArrowLeft className="h-4 w-4" /></Link>
           <input value={name} onChange={(e) => setName(e.target.value)} className="rounded-md bg-transparent px-2 py-1 font-display text-xl font-bold outline-none hover:bg-card focus:bg-card" />
           <span className="flex items-center gap-1 text-xs text-subtle">
-            {state === "saved" ? <><Check className="h-3.5 w-3.5 text-ok" /> Salvat</> : state === "saving" ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Salvez</> : "Modificari nesalvate"}
+            {state === "saved" ? <><Check className="h-3.5 w-3.5 text-ok" /> Saved</> : state === "saving" ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving</> : "Unsaved changes"}
           </span>
         </div>
         <div className="flex gap-2">
           {!template.isDefault && (
-            <Button variant="secondary" onClick={async () => { await api(`/api/templates/${template.id}`, { method: "PATCH", json: { isDefault: true } }); toast("Template implicit setat"); router.refresh(); }}>
-              <Star className="h-4 w-4" /> Seteaza implicit
+            <Button variant="secondary" onClick={async () => { await api(`/api/templates/${template.id}`, { method: "PATCH", json: { isDefault: true } }); toast("Default template set"); router.refresh(); }}>
+              <Star className="h-4 w-4" /> Set as default
             </Button>
           )}
           <Button variant="danger" onClick={async () => {
-            if (!confirm("Stergi template-ul? Editurile care il folosesc trec pe template-ul implicit.")) return;
+            if (!confirm("Delete this template? Edits that use it switch to the default template.")) return;
             await api(`/api/templates/${template.id}`, { method: "DELETE" });
             router.push("/templates");
             router.refresh();
@@ -81,7 +81,7 @@ export function TemplateEditor({ template, samples, logos: initialLogos }: {
       <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Clip de proba</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Sample clip</span>
             <Select value={sampleId} onChange={(e) => setSampleId(e.target.value)} className="h-8 w-48 text-xs">
               {samples.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
             </Select>
@@ -91,7 +91,7 @@ export function TemplateEditor({ template, samples, logos: initialLogos }: {
               spec={spec} hooks={[{ id: "h1", text: "This changed my whole routine", variants: [], startMs: 0, endMs: null }]} words={sample.words}
               trimStartMs={0} trimEndMs={null} logoUrl={logos.find((l) => l.id === spec.logo.assetId)?.url ?? null} />
           ) : (
-            <p className="text-sm text-muted">Importa un video in Biblioteca ca sa vezi template-ul pe un clip real.</p>
+            <p className="text-sm text-muted">Import a video in the Library to see the template on a real clip.</p>
           )}
         </Card>
         <Card>

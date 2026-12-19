@@ -78,7 +78,7 @@ export function nextValidTime(page: PageRules, from: number, occ: Occupancy, rul
   const tz = page.timezone;
   const from0 = Math.max(page.activeFrom, 0);
   const to0 = Math.min(page.activeTo, 1440);
-  if (to0 <= from0) throw new Error(`Pagina ${page.id}: fereastra de ore active e goala`);
+  if (to0 <= from0) throw new Error(`Page ${page.id}: the active hours window is empty`);
   const morningJitter = () => Math.floor(rnd() * Math.min(40, (to0 - from0) / 3)) * MIN;
   const limit = from + rules.horizonDays * 86_400_000;
   let t = from;
@@ -116,7 +116,7 @@ export function nextValidTime(page: PageRules, from: number, occ: Occupancy, rul
     }
     return t;
   }
-  throw new Error(`Nu am gasit niciun loc liber pentru Pagina ${page.id} in urmatoarele ${rules.horizonDays} zile`);
+  throw new Error(`No free slot found for Page ${page.id} in the next ${rules.horizonDays} days`);
 }
 
 /**
@@ -154,12 +154,12 @@ export function checkSlot(page: PageRules, at: number, existing: Slot[], rules: 
   const warn: string[] = [];
   const tz = page.timezone;
   const m = minuteOfDay(at, tz);
-  if (m < page.activeFrom || m >= page.activeTo) warn.push("in afara orelor active ale Paginii");
+  if (m < page.activeFrom || m >= page.activeTo) warn.push("outside the Page's active hours");
   const mine = existing.filter((s) => s.pageId === page.id);
   const day = localDayKey(at, tz);
   const sameDay = mine.filter((s) => localDayKey(s.at, tz) === day).length;
-  if (sameDay >= page.postsPerDay) warn.push(`depaseste limita de ${page.postsPerDay} postari/zi`);
-  if (mine.some((s) => Math.abs(s.at - at) < page.minGapMinutes * MIN)) warn.push(`mai putin de ${page.minGapMinutes} min fata de alta postare a Paginii`);
-  if (existing.some((s) => Math.abs(s.at - at) < r.globalGapMinutes * MIN)) warn.push(`mai putin de ${r.globalGapMinutes} min fata de alta postare`);
+  if (sameDay >= page.postsPerDay) warn.push(`over the limit of ${page.postsPerDay} posts/day`);
+  if (mine.some((s) => Math.abs(s.at - at) < page.minGapMinutes * MIN)) warn.push(`less than ${page.minGapMinutes} min from another post on this Page`);
+  if (existing.some((s) => Math.abs(s.at - at) < r.globalGapMinutes * MIN)) warn.push(`less than ${r.globalGapMinutes} min from another post`);
   return warn;
 }

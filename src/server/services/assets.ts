@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { currentUid, ownedBy } from "../scope";
 import { imageSize } from "image-size";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
@@ -23,7 +24,7 @@ export async function importLogo(tmpPath: string, filename: string) {
   const ext = path.extname(filename).toLowerCase();
   if (!IMG_EXT.has(ext)) {
     fs.rmSync(tmpPath, { force: true });
-    throw new Error("Logo-ul trebuie sa fie PNG (cu transparenta), WEBP sau JPG");
+    throw new Error("The logo must be a PNG (with transparency), WEBP or JPG");
   }
   const id = newId("ast");
   const { width, height } = readDimensions(tmpPath);
@@ -31,16 +32,24 @@ export async function importLogo(tmpPath: string, filename: string) {
   await storage.putFile(rel, tmpPath);
   await getDb()
     .insert(assets)
-    .values({ id, kind: "logo", name: path.basename(filename, ext), path: rel, width, height });
+    .values({ id, ownerId: await currentUid(), kind: "logo", name: path.basename(filename, ext), path: rel, width, height });
   return (await getAsset(id))!;
 }
 
 export async function listAssets(kind = "logo") {
-  return getDb().select().from(assets).where(eq(assets.kind, kind)).orderBy(desc(assets.createdAt));
+  return getDb()
+    .select()
+    .from(assets)
+    .where(and(eq(assets.kind, kind), await ownedBy(assets.ownerId)))
+    .orderBy(desc(assets.createdAt));
 }
 
 export async function getAsset(id: string) {
-  const [row] = await getDb().select().from(assets).where(eq(assets.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(assets)
+    .where(and(eq(assets.id, id), await ownedBy(assets.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 

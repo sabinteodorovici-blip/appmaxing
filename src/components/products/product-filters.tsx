@@ -17,28 +17,28 @@ export function ProductFilters({ categories, tags }: { categories: Array<{ name:
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-        <Input defaultValue={sp.get("q") ?? ""} placeholder="Cauta nume, SKU, tag" className="h-9 w-60 pl-9"
+        <Input defaultValue={sp.get("q") ?? ""} placeholder="Search name, SKU, tag" className="h-9 w-60 pl-9"
           onKeyDown={(e) => e.key === "Enter" && set("q", (e.target as HTMLInputElement).value)} onBlur={(e) => set("q", e.target.value)} />
       </div>
       <Select value={sp.get("category") ?? ""} onChange={(e) => set("category", e.target.value)} className="h-9 w-44">
-        <option value="">Toate categoriile</option>
+        <option value="">All categories</option>
         {categories.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}
       </Select>
       <Select value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)} className="h-9 w-44">
-        <option value="">Fara arhivate</option>
-        <option value="all">Toate statusurile</option>
+        <option value="">Hide archived</option>
+        <option value="all">All statuses</option>
         {Object.entries(PRODUCT_STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </Select>
       {tags.length > 0 && (
         <Select value={sp.get("tag") ?? ""} onChange={(e) => set("tag", e.target.value)} className="h-9 w-36">
-          <option value="">Orice tag</option>
+          <option value="">Any tag</option>
           {tags.map((t) => <option key={t} value={t}>#{t}</option>)}
         </Select>
       )}
       <Select value={sp.get("sort") ?? ""} onChange={(e) => set("sort", e.target.value)} className="h-9 w-40">
-        <option value="">Cele mai noi</option>
-        <option value="videos">Cele mai multe videouri</option>
-        <option value="name">Alfabetic</option>
+        <option value="">Newest</option>
+        <option value="videos">Most videos</option>
+        <option value="name">A to Z</option>
       </Select>
     </div>
   );

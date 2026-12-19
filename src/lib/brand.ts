@@ -1,6 +1,6 @@
 export const brand = {
   name: "AppMaxing",
-  tagline: "Video pentru toate Paginile tale, dintr-un singur loc.",
+  tagline: "Video for all your Pages, from one place.",
   colors: {
     bg: "#0E0F14",
     card: "#16181F",

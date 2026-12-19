@@ -31,11 +31,11 @@ type EditState = {
 
 const TABS = [
   { id: "hook", label: "Hook" },
-  { id: "captions", label: "Subtitrari" },
+  { id: "captions", label: "Captions" },
   { id: "logo", label: "Logo" },
   { id: "crop", label: "Crop" },
   { id: "trim", label: "Trim" },
-  { id: "variation", label: "Variante" },
+  { id: "variation", label: "Variants" },
   { id: "export", label: "Export" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -114,7 +114,7 @@ export function Editor(props: {
     try {
       if (saveState !== "saved") await new Promise((r) => setTimeout(r, 900));
       const r = await api<{ renderIds: string[] }>(`/api/edits/${edit.id}/render`, { method: "POST", json: { pages } });
-      toast(pages === null ? "Randare master pornita" : `${r.renderIds.length} variante in coada`);
+      toast(pages === null ? "Master render started" : `${r.renderIds.length} variants queued`);
       reload();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -124,11 +124,11 @@ export function Editor(props: {
   };
 
   const saveAsTemplate = async () => {
-    const name = prompt("Numele template-ului nou:", `${tpl.name} + ${edit.name}`.slice(0, 60));
+    const name = prompt("Name of the new template:", `${tpl.name} + ${edit.name}`.slice(0, 60));
     if (!name) return;
     const t = await api<{ id: string }>("/api/templates", { method: "POST", json: { name, spec } });
     setEdit((e) => ({ ...e, templateId: t.id, overrides: {} }));
-    toast("Template salvat si aplicat");
+    toast("Template saved and applied");
     router.refresh();
   };
 
@@ -143,17 +143,17 @@ export function Editor(props: {
           <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })}
             className="min-w-0 rounded-md bg-transparent px-2 py-1 font-display text-xl font-bold tracking-tight outline-none hover:bg-card focus:bg-card" />
           <span className="flex items-center gap-1 text-xs text-subtle">
-            {saveState === "saved" ? <><Check className="h-3.5 w-3.5 text-ok" /> Salvat</> : saveState === "saving" ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Salvez</> : "Modificari nesalvate"}
+            {saveState === "saved" ? <><Check className="h-3.5 w-3.5 text-ok" /> Saved</> : saveState === "saving" ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving</> : "Unsaved changes"}
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={() => render(null)} disabled={rendering}><Rocket className="h-4 w-4" /> Randeaza master</Button>
+          <Button variant="secondary" onClick={() => render(null)} disabled={rendering}><Rocket className="h-4 w-4" /> Render master</Button>
           <Button variant="primary" onClick={() => render("all")} disabled={rendering || props.pages.length === 0}
-            title={props.pages.length === 0 ? "Adauga mai intai Pagini" : undefined}>
-            <Sparkles className="h-4 w-4" /> Genereaza pentru {props.pages.length} Pagini
+            title={props.pages.length === 0 ? "Add Pages first" : undefined}>
+            <Sparkles className="h-4 w-4" /> Generate for {props.pages.length} Pages
           </Button>
-          <LinkButton href={`/composer?editId=${edit.id}`} variant="violet" title="Programeaza pe Pagini (randarile lipsa se fac automat)">
-            <CalendarClock className="h-4 w-4" /> Programeaza
+          <LinkButton href={`/composer?editId=${edit.id}`} variant="violet" title="Schedule on Pages (missing renders are made automatically)">
+            <CalendarClock className="h-4 w-4" /> Schedule
           </LinkButton>
         </div>
       </div>
@@ -164,8 +164,8 @@ export function Editor(props: {
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Preview 9:16</span>
               <Select value={previewPage} onChange={(e) => setPreviewPage(e.target.value)} className="h-8 w-44 text-xs">
-                <option value="master">Master (fara variatie)</option>
-                {variants.map((v) => <option key={v.page.id} value={v.page.id}>Varianta: {v.page.name}</option>)}
+                <option value="master">Master (no variation)</option>
+                {variants.map((v) => <option key={v.page.id} value={v.page.id}>Variant: {v.page.name}</option>)}
               </Select>
             </div>
             <Preview ref={preview} videoUrl={props.video.proxyUrl} posterUrl={props.video.thumbUrl} srcW={props.video.width} srcH={props.video.height}
@@ -175,15 +175,15 @@ export function Editor(props: {
             {variant && (
               <div className="mt-3 flex flex-wrap gap-1 text-[11px]">
                 <Badge>zoom {((variant.zoom - 1) * 100).toFixed(1)}%</Badge>
-                <Badge>viteza {variant.speed}x</Badge>
+                <Badge>speed {variant.speed}x</Badge>
                 <Badge>trim +{variant.trimStartMs}/{variant.trimEndMs} ms</Badge>
                 {variant.captionHighlight && <Badge><span className="h-2 w-2 rounded-full" style={{ background: variant.captionHighlight }} /> highlight</Badge>}
-                {variant.mirror && <Badge tone="warn">oglindit</Badge>}
+                {variant.mirror && <Badge tone="warn">mirrored</Badge>}
               </div>
             )}
             {!props.video.hasTranscript && (
               <p className="mt-3 rounded-lg border border-warn/30 bg-warn/10 p-2.5 text-xs text-warn">
-                Videoul nu are inca transcript, deci nu vezi subtitrari. <Link href={`/library/${props.video.id}`} className="underline">Vezi transcrierea</Link>
+                The video has no transcript yet, so there are no captions. <Link href={`/library/${props.video.id}`} className="underline">See the transcript</Link>
               </p>
             )}
           </Card>
@@ -200,8 +200,8 @@ export function Editor(props: {
               {overrideCount > 0 && (
                 <>
                   <Badge tone="violet">{overrideCount} modificari fata de template</Badge>
-                  <Button size="sm" variant="ghost" onClick={() => setEdit({ ...edit, overrides: {} })}><Undo2 className="h-3.5 w-3.5" /> Reseteaza</Button>
-                  <Button size="sm" variant="ghost" onClick={saveAsTemplate}><Save className="h-3.5 w-3.5" /> Salveaza ca template</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEdit({ ...edit, overrides: {} })}><Undo2 className="h-3.5 w-3.5" /> Reset</Button>
+                  <Button size="sm" variant="ghost" onClick={saveAsTemplate}><Save className="h-3.5 w-3.5" /> Save as template</Button>
                 </>
               )}
             </div>
@@ -225,9 +225,9 @@ export function Editor(props: {
                 <>
                   <CaptionStylePanel spec={spec} patch={patch} />
                   <div className="text-sm text-muted">
-                    <p>Subtitrarile vin din transcriptul Whisper. Corecteaza cuvintele gresite in pagina videoului.</p>
-                    <Link href={`/library/${props.video.id}`} className="mt-2 inline-block text-volt hover:underline">Editeaza transcriptul</Link>
-                    <p className="mt-4 text-xs text-subtle">Culorile de highlight per Pagina se aleg din paleta template-ului: {spec.captions.highlightPalette.join(", ")}.</p>
+                    <p>Captions come from the Whisper transcript. Fix wrong words on the video&apos;s page.</p>
+                    <Link href={`/library/${props.video.id}`} className="mt-2 inline-block text-volt hover:underline">Edit the transcript</Link>
+                    <p className="mt-4 text-xs text-subtle">Highlight colors per Page are picked from the template palette: {spec.captions.highlightPalette.join(", ")}.</p>
                   </div>
                 </>
               )}
@@ -235,27 +235,27 @@ export function Editor(props: {
               {tab === "crop" && <CropPanel spec={spec} patch={patch} />}
               {tab === "trim" && (
                 <div className="space-y-4 lg:col-span-2">
-                  <p className="text-sm text-muted">Taie inceputul si finalul clipului. Durata sursei: {sec(d)}s.</p>
+                  <p className="text-sm text-muted">Trim the start and end of the clip. Source duration: {sec(d)}s.</p>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Incepe la (s)" hint={sec(edit.trimStartMs)}>
+                    <Field label="Starts at (s)" hint={sec(edit.trimStartMs)}>
                       <input type="range" min={0} max={Math.max(0, (edit.trimEndMs ?? d) - 500)} step={10} value={edit.trimStartMs} className="w-full"
                         onChange={(e) => setEdit({ ...edit, trimStartMs: Number(e.target.value) })} />
                     </Field>
-                    <Field label="Se termina la (s)" hint={sec(edit.trimEndMs ?? d)}>
+                    <Field label="Ends at (s)" hint={sec(edit.trimEndMs ?? d)}>
                       <input type="range" min={edit.trimStartMs + 500} max={d} step={10} value={edit.trimEndMs ?? d} className="w-full"
                         onChange={(e) => setEdit({ ...edit, trimEndMs: Number(e.target.value) >= d ? null : Number(e.target.value) })} />
                     </Field>
                   </div>
-                  <p className="text-xs text-subtle">Durata finala: {sec((edit.trimEndMs ?? d) - edit.trimStartMs)}s. Hook-urile se masoara de la noul inceput.</p>
+                  <p className="text-xs text-subtle">Final duration: {sec((edit.trimEndMs ?? d) - edit.trimStartMs)}s. Hooks are timed from the new start.</p>
                 </div>
               )}
               {tab === "variation" && (
                 <>
                   <VariationPanel spec={spec} patch={patch} />
                   <div>
-                    <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">Ce primeste fiecare Pagina</div>
+                    <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">What each Page gets</div>
                     {variants.length === 0 ? (
-                      <p className="text-sm text-muted">Nu ai Pagini active. <Link href="/pages" className="text-volt hover:underline">Adauga Pagini</Link></p>
+                      <p className="text-sm text-muted">You have no active Pages. <Link href="/pages" className="text-volt hover:underline">Add Pages</Link></p>
                     ) : (
                       <ul className="max-h-[360px] space-y-1.5 overflow-y-auto pr-1">
                         {variants.map((v) => (
@@ -265,7 +265,7 @@ export function Editor(props: {
                               <button className="text-volt hover:underline" onClick={() => setPreviewPage(v.page.id)}>Preview</button>
                             </div>
                             <div className="mt-1 truncate text-muted">&ldquo;{Object.values(v.params.hookTexts)[0] ?? ""}&rdquo;</div>
-                            <div className="mt-1 text-subtle">zoom +{((v.params.zoom - 1) * 100).toFixed(1)}% · {v.params.speed}x · trim {v.params.trimStartMs}/{v.params.trimEndMs}ms{v.params.mirror ? " · oglindit" : ""}</div>
+                            <div className="mt-1 text-subtle">zoom +{((v.params.zoom - 1) * 100).toFixed(1)}% · {v.params.speed}x · trim {v.params.trimStartMs}/{v.params.trimEndMs}ms{v.params.mirror ? " · mirrored" : ""}</div>
                           </li>
                         ))}
                       </ul>
@@ -279,7 +279,7 @@ export function Editor(props: {
 
           <Card className="p-5">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-display font-semibold">Randari pentru acest edit</h3>
+              <h3 className="font-display font-semibold">Renders for this edit</h3>
               <span className="text-xs text-subtle">1080x1920 · H.264 · AAC</span>
             </div>
             <RenderList rows={rows} reload={reload} editName={edit.name} />

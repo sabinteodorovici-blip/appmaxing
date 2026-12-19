@@ -57,7 +57,7 @@ export function ProductForm({ product, categories = [], onDone }: { product?: P;
     try {
       if (product?.id) await api(`/api/products/${product.id}`, { method: "PATCH", json });
       else await api("/api/products", { method: "POST", json });
-      toast(product?.id ? "Produs salvat" : "Produs adaugat");
+      toast(product?.id ? "Product saved" : "Product added");
       if (!product?.id) setP(empty);
       router.refresh();
       onDone?.();
@@ -67,9 +67,9 @@ export function ProductForm({ product, categories = [], onDone }: { product?: P;
   };
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Nume produs"><Input value={p.name} onChange={set("name")} placeholder="ex. Lampa LED pentru masina" /></Field>
-      <Field label="Categorie">
-        <Input value={p.category ?? ""} onChange={set("category")} list="product-categories" placeholder="ex. Auto, Casa, Beauty" />
+      <Field label="Product name"><Input value={p.name} onChange={set("name")} placeholder="e.g. LED car lamp" /></Field>
+      <Field label="Category">
+        <Input value={p.category ?? ""} onChange={set("category")} list="product-categories" placeholder="e.g. Auto, Home, Beauty" />
         <datalist id="product-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
       </Field>
       <Field label="Status">
@@ -78,26 +78,26 @@ export function ProductForm({ product, categories = [], onDone }: { product?: P;
         </Select>
       </Field>
       <div className="grid grid-cols-[1fr_90px] gap-2">
-        <Field label="Pret"><Input inputMode="decimal" value={p.price} onChange={set("price")} placeholder="29.99" /></Field>
-        <Field label="Moneda"><Input value={p.currency} maxLength={3} onChange={set("currency")} /></Field>
+        <Field label="Price"><Input inputMode="decimal" value={p.price} onChange={set("price")} placeholder="29.99" /></Field>
+        <Field label="Currency"><Input value={p.currency} maxLength={3} onChange={set("currency")} /></Field>
       </div>
-      <Field label="Unghiuri de vanzare / hook-uri" hint="unul pe linie" className="sm:col-span-2">
+      <Field label="Selling angles / hooks" hint="one per line" className="sm:col-span-2">
         <Textarea rows={3} value={p.angles} onChange={set("angles")} placeholder={"This changed my morning routine\nStop wasting money on ..."} />
       </Field>
       {advanced ? (
         <>
           <Field label="SKU"><Input value={p.sku ?? ""} onChange={set("sku")} /></Field>
-          <Field label="Taguri" hint="separate prin virgula"><Input value={p.tags} onChange={set("tags")} placeholder="gadget, cadou, viral" /></Field>
-          <Field label="Link magazin"><Input value={p.url ?? ""} onChange={set("url")} placeholder="https://" /></Field>
-          <Field label="Link imagine"><Input value={p.image ?? ""} onChange={set("image")} placeholder="https://" /></Field>
-          <Field label="Descriere" className="sm:col-span-2"><Textarea rows={2} value={p.description ?? ""} onChange={set("description")} placeholder="Ce face produsul, pentru cine e" /></Field>
-          <Field label="Note" className="sm:col-span-2"><Textarea rows={2} value={p.notes ?? ""} onChange={set("notes")} placeholder="Ce a mers, ce nu, idei de continut" /></Field>
+          <Field label="Tags" hint="comma separated"><Input value={p.tags} onChange={set("tags")} placeholder="gadget, gift, viral" /></Field>
+          <Field label="Store link"><Input value={p.url ?? ""} onChange={set("url")} placeholder="https://" /></Field>
+          <Field label="Image link"><Input value={p.image ?? ""} onChange={set("image")} placeholder="https://" /></Field>
+          <Field label="Description" className="sm:col-span-2"><Textarea rows={2} value={p.description ?? ""} onChange={set("description")} placeholder="What it does, who it is for" /></Field>
+          <Field label="Notes" className="sm:col-span-2"><Textarea rows={2} value={p.notes ?? ""} onChange={set("notes")} placeholder="What worked, what didn't, content ideas" /></Field>
         </>
       ) : (
-        <button type="button" onClick={() => setAdvanced(true)} className="text-left text-[13px] text-volt hover:underline sm:col-span-2">+ SKU, taguri, linkuri, descriere</button>
+        <button type="button" onClick={() => setAdvanced(true)} className="text-left text-[13px] text-volt hover:underline sm:col-span-2">+ SKU, tags, links, description</button>
       )}
       <div className="flex justify-end sm:col-span-2">
-        <Button variant="primary" onClick={save} disabled={!p.name.trim()}>{product?.id ? "Salveaza" : <><Plus className="h-4 w-4" /> Adauga produs</>}</Button>
+        <Button variant="primary" onClick={save} disabled={!p.name.trim()}>{product?.id ? "Save" : <><Plus className="h-4 w-4" /> Add product</>}</Button>
       </div>
     </div>
   );
@@ -107,10 +107,10 @@ export function DeleteProduct({ id }: { id: string }) {
   const router = useRouter();
   return (
     <Button variant="danger" size="sm" onClick={async () => {
-      if (!confirm("Stergi produsul? Videourile raman in biblioteca, fara produs.")) return;
+      if (!confirm("Delete this product? Its videos stay in the library, without a product.")) return;
       await api(`/api/products/${id}`, { method: "DELETE" });
       router.push("/products");
       router.refresh();
-    }}>Sterge produsul</Button>
+    }}>Delete product</Button>
   );
 }

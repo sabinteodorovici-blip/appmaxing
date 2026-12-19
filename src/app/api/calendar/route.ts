@@ -6,7 +6,7 @@ export async function GET(req: Request) {
     const u = new URL(req.url).searchParams;
     const from = Number(u.get("from"));
     const to = Number(u.get("to"));
-    if (!from || !to || to <= from || to - from > 100 * 86400_000) return err("Interval invalid");
+    if (!from || !to || to <= from || to - from > 100 * 86400_000) return err("Invalid range");
     return ok(await calendar(from, to, u.get("pageId") ?? undefined));
   });
 }

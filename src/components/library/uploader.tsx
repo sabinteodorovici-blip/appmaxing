@@ -22,7 +22,7 @@ export function Uploader({ products, defaultProductId }: { products: Array<{ id:
   const upload = useCallback(
     async (files: FileList | File[]) => {
       const list = Array.from(files).filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name));
-      if (!list.length) return toast("Alege fisiere video (mp4, mov, webm)", "error");
+      if (!list.length) return toast("Pick video files (mp4, mov, webm)", "error");
       const start = items.length;
       setItems((x) => [...x, ...list.map((f) => ({ name: f.name, progress: 0, state: "uploading" as const }))]);
       // Cate doua in paralel, ca sa nu sufoce discul.
@@ -58,22 +58,22 @@ export function Uploader({ products, defaultProductId }: { products: Array<{ id:
         className={cn("flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition",
           drag ? "border-volt bg-volt/5" : "border-border-strong hover:border-volt/50 hover:bg-card/50")}>
         <UploadCloud className={cn("h-8 w-8", drag ? "text-volt" : "text-muted")} />
-        <div className="mt-3 font-medium">Trage videourile aici sau apasa sa alegi</div>
-        <div className="mt-1 text-xs text-subtle">MP4, MOV, WEBM · oricate deodata · duplicatele sunt detectate automat</div>
+        <div className="mt-3 font-medium">Drop videos here or click to choose</div>
+        <div className="mt-1 text-xs text-subtle">MP4, MOV, WEBM · as many as you like · duplicates are detected automatically</div>
         <input ref={input} type="file" multiple accept="video/*" className="hidden" onChange={(e) => e.target.files && upload(e.target.files)} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-        <span className="text-muted">Leaga de produs:</span>
+        <span className="text-muted">Link to product:</span>
         <Select value={productId} onChange={(e) => setProductId(e.target.value)} className="h-9 w-56">
-          <option value="">Fara produs</option>
+          <option value="">No product</option>
           {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
-        <span className="text-muted">Sursa:</span>
+        <span className="text-muted">Source:</span>
         <Select value={source} onChange={(e) => setSource(e.target.value)} className="h-9 w-40">
           <option value="upload">Upload</option>
           <option value="higgsfield">Higgsfield</option>
           <option value="ugc">UGC</option>
-          <option value="other">Altul</option>
+          <option value="other">Other</option>
         </Select>
       </div>
       {items.length > 0 && (
@@ -82,8 +82,8 @@ export function Uploader({ products, defaultProductId }: { products: Array<{ id:
             <li key={i} className="flex items-center gap-3 rounded-lg border border-border bg-card/60 px-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate">{it.name}</span>
               {it.state === "uploading" && <Progress value={it.progress} className="w-40" />}
-              {it.state === "done" && <span className="text-xs text-ok">Importat, se proceseaza</span>}
-              {it.state === "dup" && <span className="text-xs text-warn">Exista deja in biblioteca</span>}
+              {it.state === "done" && <span className="text-xs text-ok">Imported, processing</span>}
+              {it.state === "dup" && <span className="text-xs text-warn">Already in the library</span>}
               {it.state === "error" && <span className="text-xs text-danger">{it.error}</span>}
             </li>
           ))}

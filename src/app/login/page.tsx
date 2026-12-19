@@ -1,18 +1,18 @@
-import { LoginForm } from "./login-form";
-import { Logo } from "@/components/brand/logo";
+import { redirect } from "next/navigation";
+import { AuthForm } from "@/components/auth/auth-form";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { countUsers } from "@/server/services/users";
 
-export const metadata = { title: "Autentificare" };
+export const metadata = { title: "Sign in" };
+export const dynamic = "force-dynamic";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  if ((await countUsers()) === 0) redirect("/signup");
   return (
-    <div className="flex min-h-screen items-center justify-center px-6">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-card/70 p-8">
-        <Logo />
-        <p className="mt-4 text-sm text-muted">Introdu parola ca sa intri in AppMaxing.</p>
-        <LoginForm next={safeNext} />
-      </div>
-    </div>
+    <AuthShell title="Welcome back" subtitle="Sign in to manage your Pages, videos and posts.">
+      <AuthForm mode="login" next={safeNext} />
+    </AuthShell>
   );
 }

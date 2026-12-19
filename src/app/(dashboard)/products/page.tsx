@@ -9,7 +9,7 @@ import { listProducts, productCategories, productStatusCounts, productTags, type
 import { fileUrl } from "@/server/config";
 import { PRODUCT_STATUS_LABEL, PRODUCT_STATUS_TONE, formatPrice } from "@/lib/products";
 
-export const metadata = { title: "Produse" };
+export const metadata = { title: "Products" };
 
 function ProductCard({ p }: { p: ProductListItem }) {
   const cover = p.image || fileUrl(p.coverThumb);
@@ -24,12 +24,12 @@ function ProductCard({ p }: { p: ProductListItem }) {
           <div className="truncate font-medium">{p.name}</div>
           <Badge tone={PRODUCT_STATUS_TONE[p.status]}>{PRODUCT_STATUS_LABEL[p.status] ?? p.status}</Badge>
         </div>
-        <div className="mt-0.5 truncate text-xs text-subtle">{[p.category, p.sku, price].filter(Boolean).join(" · ") || "fara detalii"}</div>
+        <div className="mt-0.5 truncate text-xs text-subtle">{[p.category, p.sku, price].filter(Boolean).join(" · ") || "no details"}</div>
         <div className="mt-3 flex flex-wrap gap-1.5">
           <Badge><Film className="h-3 w-3" />{p.videoCount}</Badge>
           {p.editCount > 0 && <Badge tone="violet"><Scissors className="h-3 w-3" />{p.editCount}</Badge>}
           {p.renderCount > 0 && <Badge tone="ok"><Rocket className="h-3 w-3" />{p.renderCount}</Badge>}
-          {p.angles.length > 0 && <Badge tone="volt">{p.angles.length} hook-uri</Badge>}
+          {p.angles.length > 0 && <Badge tone="volt">{p.angles.length} hooks</Badge>}
         </div>
       </div>
     </Link>
@@ -45,27 +45,27 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // Grupare pe categorii (doar cand nu filtrezi deja pe o categorie).
   const groups = new Map<string, ProductListItem[]>();
   for (const p of products) {
-    const k = filter.category ? filter.category : p.category || "Fara categorie";
+    const k = filter.category ? filter.category : p.category || "No category";
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(p);
   }
-  const ordered = [...groups.entries()].sort(([a], [b]) => (a === "Fara categorie" ? 1 : b === "Fara categorie" ? -1 : a.localeCompare(b)));
+  const ordered = [...groups.entries()].sort(([a], [b]) => (a === "No category" ? 1 : b === "No category" ? -1 : a.localeCompare(b)));
 
   return (
     <>
       <PageHeader
-        title="Produse"
-        subtitle={`${total} produse · ${counts.winner ?? 0} castigatoare · ${counts.testing ?? 0} in test. Fiecare video se leaga de un produs.`}
+        title="Products"
+        subtitle={`${total} products · ${counts.winner ?? 0} winners · ${counts.testing ?? 0} testing. Every video is linked to a product.`}
       />
       <Card className="mb-8">
-        <CardHeader title="Produs nou" subtitle="Unghiurile de vanzare devin hook-urile implicite cand editezi un video al produsului." />
+        <CardHeader title="New product" subtitle="Selling angles become the default hooks when you edit a video of this product." />
         <div className="p-5"><ProductForm categories={categories.map((c) => c.name)} /></div>
       </Card>
       <div className="mb-5">
         <Suspense><ProductFilters categories={categories} tags={tags} /></Suspense>
       </div>
       {products.length === 0 ? (
-        <EmptyState icon={<Package className="h-5 w-5" />} title="Niciun produs" text={total ? "Schimba filtrele." : "Adauga primul produs ca sa grupezi videourile pe el."} />
+        <EmptyState icon={<Package className="h-5 w-5" />} title="No products" text={total ? "Change the filters." : "Add your first product to group videos under it."} />
       ) : (
         <div className="space-y-8">
           {ordered.map(([cat, items]) => (

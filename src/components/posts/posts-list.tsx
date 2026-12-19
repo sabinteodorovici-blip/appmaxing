@@ -21,7 +21,7 @@ const FILTERS: Record<Filter, (s: string) => boolean> = {
 
 function Summary({ targets }: { targets: TargetRow[] }) {
   const c = targets.reduce<Record<string, number>>((a, t) => ((a[t.target.status] = (a[t.target.status] ?? 0) + 1), a), {});
-  const label: Record<string, string> = { scheduled: "programate", publishing: "se publica", published: "publicate", failed: "esuate", canceled: "anulate", draft: "draft" };
+  const label: Record<string, string> = { scheduled: "scheduled", publishing: "publishing", published: "published", failed: "failed", canceled: "canceled", draft: "draft" };
   return (
     <div className="flex flex-wrap gap-1.5">
       {Object.entries(c).map(([s, n]) => (
@@ -63,7 +63,7 @@ function PostCard({ d, highlight, onOpen, reload }: { d: PostDetail; highlight: 
             <span className="font-medium">{p.title}</span>
             <StatusBadge status={p.status} />
           </div>
-          <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted">{p.caption || "fara caption"}</p>
+          <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted">{p.caption || "no caption"}</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <Summary targets={d.targets} />
             {next && <span suppressHydrationWarning className="text-xs text-subtle">urmatoarea {relativeIn(next)}{last && last !== next ? `, ultima ${fmtDateTime(last)}` : ""}</span>}
@@ -71,18 +71,18 @@ function PostCard({ d, highlight, onOpen, reload }: { d: PostDetail; highlight: 
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {p.status === "draft" && (
-            <Button size="sm" variant="primary" onClick={() => call(() => api(`/api/posts/${p.id}/schedule`, { method: "POST", json: { mode: "auto" } }), "Programat esalonat de acum")}>
-              <CalendarClock className="h-3.5 w-3.5" /> Programeaza
+            <Button size="sm" variant="primary" onClick={() => call(() => api(`/api/posts/${p.id}/schedule`, { method: "POST", json: { mode: "auto" } }), "Scheduled, spaced out from now")}>
+              <CalendarClock className="h-3.5 w-3.5" /> Schedule
             </Button>
           )}
-          <Button size="icon" variant="ghost" title="Editeaza textul" onClick={() => { setEditing(!editing); setExpanded(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
+          <Button size="icon" variant="ghost" title="Edit text" onClick={() => { setEditing(!editing); setExpanded(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
           {["scheduled", "draft"].includes(p.status) && (
-            <Button size="icon" variant="ghost" title="Anuleaza tot ce nu e publicat" onClick={() => confirm("Anulezi toate programarile nepublicate ale acestei postari?") && call(() => api(`/api/posts/${p.id}`, { method: "DELETE" }), "Anulat")}>
+            <Button size="icon" variant="ghost" title="Cancel everything not yet published" onClick={() => confirm("Cancel all unpublished schedules of this post?") && call(() => api(`/api/posts/${p.id}`, { method: "DELETE" }), "Canceled")}>
               <Ban className="h-3.5 w-3.5" />
             </Button>
           )}
           {p.status !== "scheduled" && (
-            <Button size="icon" variant="ghost" title="Sterge din istoric" onClick={() => confirm("Stergi postarea din istoric? Postarile deja publicate raman pe Pagini.") && call(() => api(`/api/posts/${p.id}?hard=1`, { method: "DELETE" }), "Sters")}>
+            <Button size="icon" variant="ghost" title="Delete from history" onClick={() => confirm("Delete this post from history? Already published posts stay on the Pages.") && call(() => api(`/api/posts/${p.id}?hard=1`, { method: "DELETE" }), "Deleted")}>
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
           )}
@@ -92,17 +92,17 @@ function PostCard({ d, highlight, onOpen, reload }: { d: PostDetail; highlight: 
 
       {editing && (
         <div className="grid gap-3 border-t border-border p-4">
-          <Field label="Caption (spintax)" hint="se regenereaza pentru Paginile nepublicate"><Textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} className="font-mono text-[13px]" /></Field>
+          <Field label="Caption (spintax)" hint="regenerated for unpublished Pages"><Textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} className="font-mono text-[13px]" /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Hashtag-uri"><Input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
-            <Field label="Primul comentariu"><Input value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+            <Field label="Hashtags"><Input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
+            <Field label="First comment"><Input value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
           </div>
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Renunta</Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
             <Button size="sm" variant="primary" onClick={() => call(async () => {
               await api(`/api/posts/${p.id}`, { method: "PATCH", json: { caption, hashtags: tags.split(/[\s,]+/).filter(Boolean), firstComment: comment || null } });
               setEditing(false);
-            }, "Text actualizat")}>Salveaza</Button>
+            }, "Text updated")}>Save</Button>
           </div>
         </div>
       )}
@@ -117,7 +117,7 @@ function PostCard({ d, highlight, onOpen, reload }: { d: PostDetail; highlight: 
                   <td suppressHydrationWarning className="px-4 py-2 tabular-nums text-muted">{fmtDateTime(r.target.publishedAt ?? r.target.scheduledAt)}</td>
                   <td className="px-4 py-2"><StatusBadge status={r.target.status} /></td>
                   <td className="max-w-[320px] truncate px-4 py-2 text-xs text-subtle">
-                    {r.target.error ?? (r.renderStatus && r.renderStatus !== "done" ? `randare: ${r.renderStatus}` : r.target.caption.split("\n")[0])}
+                    {r.target.error ?? (r.renderStatus && r.renderStatus !== "done" ? `render: ${r.renderStatus}` : r.target.caption.split("\n")[0])}
                   </td>
                 </tr>
               ))}
@@ -148,21 +148,21 @@ export function PostsList({ initial, highlight }: { initial: PostDetail[]; highl
 
   if (initial.length === 0 && posts.length === 0) {
     return (
-      <EmptyState icon={<Send className="h-5 w-5" />} title="Nicio postare inca" text="Din Composer alegi un video, Paginile si textul; restul il esalonez eu."
-        action={<LinkButton href="/composer" variant="primary">Deschide Composer</LinkButton>} />
+      <EmptyState icon={<Send className="h-5 w-5" />} title="No posts yet" text="In the Composer you pick a video, the Pages and the text; AppMaxing spaces out the rest."
+        action={<LinkButton href="/composer" variant="primary">Open Composer</LinkButton>} />
     );
   }
   const shown = posts.filter((p) => FILTERS[filter](p.post.status));
   return (
     <div className="space-y-3">
       <Segmented value={filter} onChange={setFilter} options={[
-        { value: "all", label: `Toate ${posts.length}` },
-        { value: "active", label: `Programate ${posts.filter((p) => FILTERS.active(p.post.status)).length}` },
+        { value: "all", label: `All ${posts.length}` },
+        { value: "active", label: `Scheduled ${posts.filter((p) => FILTERS.active(p.post.status)).length}` },
         { value: "draft", label: `Draft ${posts.filter((p) => FILTERS.draft(p.post.status)).length}` },
-        { value: "done", label: "Istoric" },
+        { value: "done", label: "History" },
       ]} />
       {shown.map((d) => <PostCard key={d.post.id} d={d} highlight={d.post.id === highlight} onOpen={setOpen} reload={load} />)}
-      {shown.length === 0 && <p className="py-10 text-center text-sm text-subtle">Nimic aici.</p>}
+      {shown.length === 0 && <p className="py-10 text-center text-sm text-subtle">Nothing here.</p>}
       {openFresh && <TargetPanel key={openFresh.target.id + openFresh.target.status + openFresh.target.scheduledAt} row={openFresh} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
   );

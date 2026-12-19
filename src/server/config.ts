@@ -90,7 +90,7 @@ export function toStorageRel(p: string) {
 export function fromStorageRel(rel: string) {
   const full = path.resolve(config.storageDir, rel);
   if (!full.startsWith(path.resolve(config.storageDir) + path.sep)) {
-    throw new Error("Cale invalida");
+    throw new Error("Invalid path");
   }
   return full;
 }

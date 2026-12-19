@@ -21,7 +21,7 @@ export function NewEditButton({ videoId, disabled }: { videoId: string; disabled
         setBusy(false);
       }
     }}>
-      <Clapperboard className="h-4 w-4" /> Edit nou
+      <Clapperboard className="h-4 w-4" /> New edit
     </Button>
   );
 }
@@ -33,7 +33,7 @@ export function TranscribeButton({ videoId }: { videoId: string }) {
       await api(`/api/videos/${videoId}/transcribe`, { method: "POST" });
       router.refresh();
     }}>
-      <Wand2 className="h-3.5 w-3.5" /> Transcrie acum
+      <Wand2 className="h-3.5 w-3.5" /> Transcribe now
     </Button>
   );
 }

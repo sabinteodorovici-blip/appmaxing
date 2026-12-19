@@ -22,7 +22,7 @@ export async function publisherMode(): Promise<"mock" | "live"> {
 export async function resolvePublisher(page: Page): Promise<Publisher> {
   if ((await publisherMode()) === "mock") return mockPublisher;
   const p = PUBLISHERS.find((x) => x.platforms.includes(page.platform as Publisher["platforms"][number]) && x.canPublish(page));
-  if (!p) throw new Error(`Pagina ${page.name} nu e conectata la ${page.platform}. Conecteaz-o din Conectari.`);
+  if (!p) throw new Error(`Page ${page.name} is not connected to ${page.platform}. Connect it from Connections.`);
   return p;
 }
 

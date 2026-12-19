@@ -21,14 +21,14 @@ type Slot = {
 };
 type Mode = "auto" | "manual" | "draft";
 
-const RENDER_LABEL = { ready: ["ok", "randare gata"], pending: ["violet", "se randeaza"], new: ["neutral", "va fi randat"] } as const;
+const RENDER_LABEL = { ready: ["ok", "render ready"], pending: ["violet", "rendering"], new: ["neutral", "will render"] } as const;
 
-export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[]; pages: ComposerPage[]; initialEditId?: string }) {
+export function Composer({ edits, pages, initialEditId, initialPages }: { edits: ComposerEdit[]; pages: ComposerPage[]; initialEditId?: string; initialPages?: string[] }) {
   const router = useRouter();
   const toast = useToast();
   const [editId, setEditId] = useState(initialEditId && edits.some((e) => e.id === initialEditId) ? initialEditId : edits[0]?.id ?? "");
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<string[]>(pages.filter((p) => p.active).map((p) => p.id));
+  const [selected, setSelected] = useState<string[]>(initialPages ?? pages.filter((p) => p.active).map((p) => p.id));
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("{Wait for it|You need to see this|This changed everything} 👀\n{Link in bio|Get yours today|Tap the link} 🔥");
   const [tags, setTags] = useState("");
@@ -101,7 +101,7 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
     setSaving(true);
     try {
       const d = await api<{ post: { id: string } }>("/api/posts", { method: "POST", json: payload });
-      toast(mode === "draft" ? "Draft salvat" : `${selected.length} postari programate`);
+      toast(mode === "draft" ? "Draft saved" : `${selected.length} posts scheduled`);
       router.push(`/posts?highlight=${d.post.id}`);
       router.refresh();
     } catch (e) {
@@ -112,16 +112,16 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
 
   if (edits.length === 0) {
     return (
-      <EmptyState icon={<Film className="h-5 w-5" />} title="Nu ai inca niciun video editat"
-        text="Importa un clip in Biblioteca, deschide-l in editor (hook, subtitrari, logo), apoi revino aici sa-l programezi."
-        action={<LinkButton href="/library" variant="primary">Mergi la Biblioteca</LinkButton>} />
+      <EmptyState icon={<Film className="h-5 w-5" />} title="No edited videos yet"
+        text="Import a clip into the Library, open it in the editor (hook, captions, logo), then come back here to schedule it."
+        action={<LinkButton href="/library" variant="primary">Go to Library</LinkButton>} />
     );
   }
   if (pages.length === 0) {
     return (
-      <EmptyState icon={<CalendarClock className="h-5 w-5" />} title="Adauga intai Paginile"
-        text="Composer-ul imparte fiecare video pe Paginile tale, cu ora si caption unic per Pagina."
-        action={<LinkButton href="/pages" variant="primary">Adauga Pagini</LinkButton>} />
+      <EmptyState icon={<CalendarClock className="h-5 w-5" />} title="Add your Pages first"
+        text="The Composer spreads each video across your Pages, with a unique time and caption per Page."
+        action={<LinkButton href="/pages" variant="primary">Add Pages</LinkButton>} />
     );
   }
 
@@ -133,11 +133,11 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
       <div className="space-y-6">
         {/* 1. Video */}
         <Card>
-          <CardHeader title="1 · Video" subtitle="Editul ales; fiecare Pagina primeste varianta ei unica (randata automat daca lipseste)."
+          <CardHeader title="1 · Video" subtitle="The chosen edit; each Page gets its own unique variant (rendered automatically if missing)."
             action={
               <div className="relative w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle" />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cauta" className="h-8 pl-8 text-[13px]" />
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-8 pl-8 text-[13px]" />
               </div>
             } />
           <div className="grid max-h-[340px] grid-cols-3 gap-3 overflow-y-auto p-5 sm:grid-cols-5 lg:grid-cols-6">
@@ -147,7 +147,7 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
                   e.id === editId ? "border-volt ring-2 ring-volt/40" : "border-border group-hover:border-border-strong")}>
                   {e.thumbUrl && <img src={e.thumbUrl} alt="" className="h-full w-full object-cover" />}
                   {e.id === editId && <span className="absolute right-1 top-1 rounded-full bg-volt p-0.5 text-[#0E0F14]"><Check className="h-3 w-3" /></span>}
-                  {e.doneRenders > 0 && <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px]">{e.doneRenders} randari</span>}
+                  {e.doneRenders > 0 && <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px]">{e.doneRenders} renders</span>}
                 </div>
                 <div className={cn("mt-1.5 truncate text-xs", e.id === editId ? "text-fg" : "text-muted")}>{e.name}</div>
               </button>
@@ -155,13 +155,13 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
           </div>
         </Card>
 
-        {/* 2. Pagini */}
+        {/* 2. Pages */}
         <Card>
-          <CardHeader title="2 · Pagini" subtitle={`${selected.length} din ${pages.length} selectate`}
+          <CardHeader title="2 · Pages" subtitle={`${selected.length} of ${pages.length} selected`}
             action={
               <div className="flex gap-1">
-                <Button size="sm" variant="ghost" onClick={() => setSelected(pages.filter((p) => p.active).map((p) => p.id))}>Toate active</Button>
-                <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Niciuna</Button>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(pages.filter((p) => p.active).map((p) => p.id))}>All active</Button>
+                <Button size="sm" variant="ghost" onClick={() => setSelected([])}>None</Button>
               </div>
             } />
           <div className="flex flex-wrap gap-2 p-5">
@@ -173,7 +173,7 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
                     on ? "border-volt/50 bg-volt/10 text-fg" : "border-border bg-bg-soft text-muted hover:text-fg", !p.active && "opacity-50")}>
                   <span className={cn("h-2 w-2 rounded-full", on ? "bg-volt" : "bg-border-strong")} />
                   {p.name}
-                  <span className="text-[11px] text-subtle">{p.postsPerDay}/zi</span>
+                  <span className="text-[11px] text-subtle">{p.postsPerDay}/day</span>
                 </button>
               );
             })}
@@ -182,25 +182,25 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
 
         {/* 3. Text */}
         <Card>
-          <CardHeader title="3 · Text" subtitle="Spintax: {varianta 1|varianta 2}. {{page}} = numele Paginii. Fiecare Pagina primeste alta combinatie." />
+          <CardHeader title="3 · Text" subtitle="Spintax: {option 1|option 2}. {{page}} = the Page name. Each Page gets a different combination." />
           <div className="grid gap-4 p-5">
-            <Field label="Caption" hint={variants > 1 ? `${variants.toLocaleString("ro-RO")} combinatii` : "fara variatie: adauga {a|b}"}>
+            <Field label="Caption" hint={variants > 1 ? `${variants.toLocaleString("en-GB")} combinations` : "no variation: add {a|b}"}>
               <Textarea rows={5} value={caption} onChange={(e) => setCaption(e.target.value)} className="font-mono text-[13px]" />
             </Field>
             {variants < selected.length && (
               <p className="-mt-2 flex items-center gap-1.5 text-xs text-warn">
-                <AlertTriangle className="h-3.5 w-3.5" /> Ai {selected.length} Pagini dar doar {variants} combinatii de text; unele Pagini vor diferi doar prin hashtag-uri.
+                <AlertTriangle className="h-3.5 w-3.5" /> You have {selected.length} Pages but only {variants} text combinations; some Pages will differ only by hashtags.
               </p>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Hashtag-uri" hint={`${hashtags.length} · se amesteca per Pagina, plus cele ale Paginii`}>
+              <Field label="Hashtags" hint={`${hashtags.length} · shuffled per Page, plus the Page's own`}>
                 <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#gadgets #tiktokmademebuyit #deals" />
               </Field>
-              <Field label="Titlu intern" hint="optional">
+              <Field label="Internal title" hint="optional">
                 <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={edit?.name ?? ""} />
               </Field>
             </div>
-            <Field label="Primul comentariu" hint="optional, ex. link-ul produsului">
+            <Field label="First comment" hint="optional, e.g. the product link">
               <Input value={firstComment} onChange={(e) => setFirstComment(e.target.value)} placeholder="Get it here: https://..." />
             </Field>
           </div>
@@ -208,17 +208,17 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
 
         {/* 4. Cand */}
         <Card>
-          <CardHeader title="4 · Cand" subtitle="Esalonarea automata respecta orele active, limita pe zi si pauzele fiecarei Pagini." />
+          <CardHeader title="4 · When" subtitle="Auto spacing respects each Page's active hours, daily limit and gaps." />
           <div className="space-y-4 p-5">
             <Segmented value={mode} onChange={(m) => (m === "manual" ? switchToManual() : setMode(m))}
-              options={[{ value: "auto", label: "Esalonat automat" }, { value: "manual", label: "Ore manuale" }, { value: "draft", label: "Draft" }]} />
+              options={[{ value: "auto", label: "Auto spaced" }, { value: "manual", label: "Manual times" }, { value: "draft", label: "Draft" }]} />
             {mode === "auto" && (
               <div className="flex flex-wrap items-end gap-3">
-                <Field label="Incepe de la" className="w-64">
+                <Field label="Start from" className="w-64">
                   <Input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
                 </Field>
-                <Button variant="secondary" onClick={() => setStartAt(toLocalInput(Date.now() + 2 * 60_000))}>Acum</Button>
-                <Button variant="ghost" title="Alta ordine si alte intervale" onClick={() => setSeed(Math.random().toString(36).slice(2, 10))}><Shuffle className="h-4 w-4" /> Amesteca</Button>
+                <Button variant="secondary" onClick={() => setStartAt(toLocalInput(Date.now() + 2 * 60_000))}>Now</Button>
+                <Button variant="ghost" title="Different order and intervals" onClick={() => setSeed(Math.random().toString(36).slice(2, 10))}><Shuffle className="h-4 w-4" /> Shuffle</Button>
               </div>
             )}
             {mode === "manual" && (
@@ -230,10 +230,10 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
                       onChange={(e) => setManual({ ...manual, [p.id]: e.target.value })} />
                   </label>
                 ))}
-                <p className="text-xs text-subtle sm:col-span-2">Paginile fara ora primesc automat urmatorul loc liber.</p>
+                <p className="text-xs text-subtle sm:col-span-2">Pages without a time get the next free slot automatically.</p>
               </div>
             )}
-            {mode === "draft" && <p className="text-sm text-muted">Se salveaza fara ora. Il programezi mai tarziu din Postari.</p>}
+            {mode === "draft" && <p className="text-sm text-muted">Saved without a time. Schedule it later from Posts.</p>}
           </div>
         </Card>
       </div>
@@ -241,7 +241,7 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
       {/* Previzualizare */}
       <div className="xl:sticky xl:top-20 xl:self-start">
         <Card>
-          <CardHeader title="Previzualizare" subtitle={loading ? "se calculeaza..." : slots ? `${slots.length} postari${warnCount ? ` · ${warnCount} avertismente` : ""}` : "alege video si Pagini"}
+          <CardHeader title="Preview" subtitle={loading ? "calculating..." : slots ? `${slots.length} posts${warnCount ? ` · ${warnCount} warnings` : ""}` : "pick a video and Pages"}
             action={<Sparkles className={cn("h-4 w-4", loading ? "animate-pulse text-violet" : "text-volt")} />} />
           {previewErr && <p className="px-5 pt-4 text-sm text-danger">{previewErr}</p>}
           <ul className="max-h-[calc(100vh-280px)] divide-y divide-border overflow-y-auto">
@@ -269,9 +269,9 @@ export function Composer({ edits, pages, initialEditId }: { edits: ComposerEdit[
           <div className="border-t border-border p-4">
             <Button variant="primary" className="w-full justify-center" disabled={saving || !slots?.length || !editId} onClick={submit}>
               <Send className="h-4 w-4" />
-              {mode === "draft" ? "Salveaza draft" : `Programeaza ${selected.length} postari`}
+              {mode === "draft" ? "Save draft" : `Schedule ${selected.length} posts`}
             </Button>
-            <p className="mt-2 text-center text-[11px] text-subtle">Orele sunt in fusul tau orar. Publicarea porneste doar cand worker-ul ruleaza.</p>
+            <p className="mt-2 text-center text-[11px] text-subtle">Times are in your time zone. Publishing only runs while the worker is running.</p>
           </div>
         </Card>
       </div>

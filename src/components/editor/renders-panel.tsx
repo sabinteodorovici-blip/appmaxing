@@ -31,7 +31,7 @@ export function useRenders(editId: string) {
 }
 
 export function RenderList({ rows, reload, editName }: { rows: RenderRow[]; reload: () => void; editName: string }) {
-  if (!rows.length) return <p className="text-sm text-muted">Nicio randare pentru acest edit inca.</p>;
+  if (!rows.length) return <p className="text-sm text-muted">No renders for this edit yet.</p>;
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
       {rows.map(({ render: r, pageName, platform }) => (
@@ -54,13 +54,13 @@ export function RenderList({ rows, reload, editName }: { rows: RenderRow[]; relo
             </div>
             <div className="flex shrink-0">
               {r.status === "done" && r.outputPath && (
-                <a className="rounded p-1 text-muted hover:text-volt" title="Descarca" href={`/api/files/${r.outputPath}?download=${encodeURIComponent(`${editName}-${pageName ?? "master"}.mp4`)}`}><Download className="h-3.5 w-3.5" /></a>
+                <a className="rounded p-1 text-muted hover:text-volt" title="Download" href={`/api/files/${r.outputPath}?download=${encodeURIComponent(`${editName}-${pageName ?? "master"}.mp4`)}`}><Download className="h-3.5 w-3.5" /></a>
               )}
               {(r.status === "error" || r.status === "canceled") && (
-                <button className="rounded p-1 text-muted hover:text-volt" title="Reincearca" onClick={async () => { await api(`/api/renders/${r.id}/retry`, { method: "POST" }); reload(); }}><RotateCw className="h-3.5 w-3.5" /></button>
+                <button className="rounded p-1 text-muted hover:text-volt" title="Retry" onClick={async () => { await api(`/api/renders/${r.id}/retry`, { method: "POST" }); reload(); }}><RotateCw className="h-3.5 w-3.5" /></button>
               )}
               {(r.status === "queued" || r.status === "running") && (
-                <button className="rounded p-1 text-muted hover:text-danger" title="Anuleaza" onClick={async () => { await api(`/api/renders/${r.id}/cancel`, { method: "POST" }); reload(); }}><X className="h-3.5 w-3.5" /></button>
+                <button className="rounded p-1 text-muted hover:text-danger" title="Cancel" onClick={async () => { await api(`/api/renders/${r.id}/cancel`, { method: "POST" }); reload(); }}><X className="h-3.5 w-3.5" /></button>
               )}
             </div>
           </div>

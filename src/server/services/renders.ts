@@ -8,6 +8,7 @@ import { getEdit, resolveEditSpec, type Edit } from "./edits";
 import { getPage, listPages, type Page } from "./pages";
 import { getTemplate } from "./templates";
 import * as storage from "../storage";
+import { ownedBy } from "../scope";
 
 const { renders, pages, edits, videos } = schema;
 export type Render = typeof renders.$inferSelect;
@@ -33,7 +34,7 @@ export async function variantFor(edit: Edit, page: Page | null): Promise<Variant
  */
 export async function enqueueRenders(editId: string, pageIds: string[] | "all" | null) {
   const edit = await getEdit(editId);
-  if (!edit) throw new Error("Edit inexistent");
+  if (!edit) throw new Error("Edit not found");
   const db = getDb();
   const targets: Array<Page | null> =
     pageIds === null
@@ -41,7 +42,7 @@ export async function enqueueRenders(editId: string, pageIds: string[] | "all" |
       : pageIds === "all"
         ? await listPages(true)
         : (await Promise.all(pageIds.map((id) => getPage(id)))).filter((p): p is Page => !!p);
-  if (targets.length === 0) throw new Error("Nu ai nicio Pagina activa. Adauga Pagini in sectiunea Pagini.");
+  if (targets.length === 0) throw new Error("You have no active Pages. Connect an account or add Pages first.");
   const batchId = newId("bat");
   const ids: string[] = [];
   for (const page of targets) {
@@ -52,7 +53,7 @@ export async function enqueueRenders(editId: string, pageIds: string[] | "all" |
       : await variantFor(edit, null);
     await db
       .insert(renders)
-      .values({ id, editId, pageId: page?.id ?? null, batchId, variantParams, specSnapshot: spec, status: "queued" });
+      .values({ id, ownerId: edit.ownerId, editId, pageId: page?.id ?? null, batchId, variantParams, specSnapshot: spec, status: "queued" });
     await enqueue("render", id, {}, 5);
     ids.push(id);
   }
@@ -66,17 +67,22 @@ export async function listRenders(opts: { editId?: string; limit?: number } = {}
     .innerJoin(edits, eq(renders.editId, edits.id))
     .innerJoin(videos, eq(edits.videoId, videos.id))
     .leftJoin(pages, eq(renders.pageId, pages.id))
-    .where(opts.editId ? eq(renders.editId, opts.editId) : undefined)
+    .where(and(await ownedBy(renders.ownerId), opts.editId ? eq(renders.editId, opts.editId) : undefined))
     .orderBy(desc(renders.createdAt))
     .limit(opts.limit ?? 200);
 }
 
 export async function getRender(id: string) {
-  const [row] = await getDb().select().from(renders).where(eq(renders.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(renders)
+    .where(and(eq(renders.id, id), await ownedBy(renders.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 
 export async function cancelRender(id: string) {
+  if (!(await getRender(id))) return;
   await cancelByRef(id);
   await getDb()
     .update(renders)
@@ -104,6 +110,7 @@ export async function renderStats() {
   const rows = await getDb()
     .select({ status: renders.status, n: sql<number>`count(*)::int` })
     .from(renders)
+    .where(await ownedBy(renders.ownerId))
     .groupBy(renders.status);
   const out: Record<string, number> = {};
   rows.forEach((r) => (out[r.status] = r.n));
@@ -123,7 +130,7 @@ export async function expireOldRenderFiles(days: number) {
     .where(and(isNotNull(renders.outputPath), lt(renders.finishedAt, Date.now() - days * 86400_000)));
   for (const r of old) {
     await storage.remove(r.out);
-    await db.update(renders).set({ outputPath: null, error: `Fisier sters automat dupa ${days} zile` }).where(eq(renders.id, r.id));
+    await db.update(renders).set({ outputPath: null, error: `File deleted automatically after ${days} days` }).where(eq(renders.id, r.id));
   }
   return old.length;
 }

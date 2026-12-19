@@ -32,18 +32,18 @@ export const STATUS_COLOR: Record<string, string> = {
 
 export function fmtDateTime(ts: number | null | undefined) {
   if (!ts) return "-";
-  return new Date(ts).toLocaleString("ro-RO", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(ts).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 export function fmtTime(ts: number) {
-  return new Date(ts).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+  return new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Ora locala a Paginii, cand fusul ei difera de cel al browserului. */
 export function pageLocalTime(ts: number, tz: string) {
   const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (tz === local) return null;
-  return new Date(ts).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: tz }) + ` ${tz.split("/").pop()?.replace("_", " ")}`;
+  return new Date(ts).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }) + ` ${tz.split("/").pop()?.replace("_", " ")}`;
 }
 
 /** Valoare pentru <input type="datetime-local"> in ora browserului. */
@@ -61,6 +61,6 @@ export function fromLocalInput(s: string) {
 export function relativeIn(ts: number) {
   const d = ts - Date.now();
   const abs = Math.abs(d);
-  const s = abs < 3600_000 ? `${Math.max(1, Math.round(abs / 60_000))} min` : abs < 86400_000 ? `${Math.round(abs / 3600_000)} h` : `${Math.round(abs / 86400_000)} zile`;
-  return d >= 0 ? `peste ${s}` : `acum ${s}`;
+  const s = abs < 3600_000 ? `${Math.max(1, Math.round(abs / 60_000))} min` : abs < 86400_000 ? `${Math.round(abs / 3600_000)} h` : `${Math.round(abs / 86400_000)} days`;
+  return d >= 0 ? `in ${s}` : `${s} ago`;
 }

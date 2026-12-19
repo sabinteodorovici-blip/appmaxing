@@ -2,13 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isAuthorized } from "@/server/auth";
 
 /** Rute publice (login, webhook-uri si callback-uri cu verificare proprie). */
-const PUBLIC = [/^\/login$/, /^\/api\/auth\//, /^\/api\/webhooks\//, /^\/api\/public\//, /^\/api\/cron\//];
+const PUBLIC = [/^\/login$/, /^\/signup$/, /^\/api\/auth\//, /^\/api\/webhooks\//, /^\/api\/public\//, /^\/api\/cron\//];
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
   if (await isAuthorized(req)) return NextResponse.next();
-  if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Neautentificat" }, { status: 401 });
+  if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const url = req.nextUrl.clone();
   url.pathname = "/login";
   url.search = `?next=${encodeURIComponent(pathname + search)}`;

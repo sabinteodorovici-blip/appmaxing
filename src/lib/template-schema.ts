@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { FONT_NAMES } from "./fonts";
 
-const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Culoare hex, ex. #FFFFFF");
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Hex color, e.g. #FFFFFF");
 const font = z.enum(FONT_NAMES);
 
 export const cropSchema = z.object({

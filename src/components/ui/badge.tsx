@@ -20,18 +20,18 @@ export function Badge({ tone = "neutral", children, className }: { tone?: keyof 
 
 export function StatusBadge({ status }: { status: string }) {
   const map: Record<string, [keyof typeof tones, string]> = {
-    queued: ["neutral", "In coada"],
-    running: ["violet", "Ruleaza"],
-    done: ["ok", "Gata"],
-    error: ["danger", "Eroare"],
-    canceled: ["warn", "Anulat"],
-    importing: ["violet", "Se importa"],
-    ready: ["ok", "Pregatit"],
+    queued: ["neutral", "Queued"],
+    running: ["violet", "Running"],
+    done: ["ok", "Done"],
+    error: ["danger", "Error"],
+    canceled: ["warn", "Canceled"],
+    importing: ["violet", "Importing"],
+    ready: ["ok", "Ready"],
     draft: ["neutral", "Draft"],
-    scheduled: ["volt", "Programat"],
-    publishing: ["violet", "Se publica"],
-    published: ["ok", "Publicat"],
-    failed: ["danger", "Esuat"],
+    scheduled: ["volt", "Scheduled"],
+    publishing: ["violet", "Publishing"],
+    published: ["ok", "Published"],
+    failed: ["danger", "Failed"],
     partial: ["warn", "Partial"],
   };
   const [tone, label] = map[status] ?? ["neutral", status];

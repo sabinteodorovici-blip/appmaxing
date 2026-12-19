@@ -40,7 +40,7 @@ export async function schedulerTick(now = Date.now(), log: (m: string) => void =
     .from(postTargets)
     .where(and(eq(postTargets.status, "publishing"), lt(postTargets.startedAt, now - STUCK_MS)));
   for (const t of stuck) {
-    await db.update(postTargets).set({ status: "failed", error: "Publicarea s-a intrerupt. Verifica pe Pagina inainte sa reincerci." }).where(eq(postTargets.id, t.id));
+    await db.update(postTargets).set({ status: "failed", error: "Publishing was interrupted. Check the Page before retrying." }).where(eq(postTargets.id, t.id));
     await refreshPostStatus(t.postId);
     res.failed++;
   }
@@ -66,12 +66,12 @@ export async function schedulerTick(now = Date.now(), log: (m: string) => void =
     .limit(50);
   for (const { target: t, renderStatus, renderError, renderOutput } of due) {
     if (!t.renderId || renderStatus == null) {
-      await fail(t.id, t.postId, "Randarea pentru aceasta Pagina lipseste (a fost stearsa?)");
+      await fail(t.id, t.postId, "The render for this Page is missing (was it deleted?)");
       res.failed++;
       continue;
     }
     if (renderStatus === "error" || renderStatus === "canceled") {
-      await fail(t.id, t.postId, `Randarea a esuat: ${renderError ?? renderStatus}. Apasa Reincearca ca s-o refac.`);
+      await fail(t.id, t.postId, `Render failed: ${renderError ?? renderStatus}. Press Retry to render it again.`);
       res.failed++;
       continue;
     }

@@ -6,7 +6,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_: Request, { params }: Ctx) {
   return handle(async () => {
     const v = await getVideo((await params).id);
-    return v ? ok(v) : err("Video inexistent", 404);
+    return v ? ok(v) : err("Video not found", 404);
   });
 }
 

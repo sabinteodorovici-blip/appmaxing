@@ -18,12 +18,12 @@ export const mockPublisher: Publisher = {
       const t = setTimeout(resolve, delay);
       req.signal.addEventListener("abort", () => {
         clearTimeout(t);
-        reject(new Error("anulat"));
+        reject(new Error("canceled"));
       });
     });
-    if (!fs.existsSync(req.videoFile)) throw new PublishError("Fisierul video lipseste", { retryable: false });
+    if (!fs.existsSync(req.videoFile)) throw new PublishError("The video file is missing", { retryable: false });
     const failRate = Number(process.env.MOCK_PUBLISH_FAIL_RATE ?? 0);
-    if (failRate > 0 && Math.random() < failRate) throw new PublishError("Eroare simulata (mock)", { retryable: true });
+    if (failRate > 0 && Math.random() < failRate) throw new PublishError("Simulated error (mock)", { retryable: true });
     const externalId = newId("mock");
     const line = {
       at: new Date().toISOString(),

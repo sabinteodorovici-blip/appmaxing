@@ -2,6 +2,7 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-o
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
+import { currentUid, ownedBy } from "../scope";
 
 const { products, videos } = schema;
 export type Product = typeof products.$inferSelect;
@@ -50,6 +51,8 @@ const coverThumb = sql<string | null>`(select v.thumb_path from videos v where v
 
 export async function listProducts(f: ProductFilter = {}) {
   const conds: SQL[] = [];
+  const own = await ownedBy(products.ownerId);
+  if (own) conds.push(own);
   if (f.q) {
     const q = `%${f.q}%`;
     conds.push(or(ilike(products.name, q), ilike(products.sku, q), sql`${products.tags}::text ilike ${q}`, ilike(products.category, q))!);
@@ -78,28 +81,37 @@ export type ProductListItem = Awaited<ReturnType<typeof listProducts>>[number];
 
 /** Lista scurta pentru selecturi (include si arhivatele, ca sa nu dispara din formulare). */
 export async function productOptions() {
-  return getDb().select({ id: products.id, name: products.name, status: products.status }).from(products).orderBy(asc(products.name));
+  return getDb()
+    .select({ id: products.id, name: products.name, status: products.status })
+    .from(products)
+    .where(await ownedBy(products.ownerId))
+    .orderBy(asc(products.name));
 }
 
 export async function getProduct(id: string) {
-  const [row] = await getDb().select().from(products).where(eq(products.id, id)).limit(1);
+  const [row] = await getDb()
+    .select()
+    .from(products)
+    .where(and(eq(products.id, id), await ownedBy(products.ownerId)))
+    .limit(1);
   return row ?? null;
 }
 
 export async function findProductByName(name: string) {
-  const [row] = await getDb().select().from(products).where(sql`lower(${products.name}) = lower(${name.trim()})`).limit(1);
+  const [row] = await getDb().select().from(products).where(and(sql`lower(${products.name}) = lower(${name.trim()})`, await ownedBy(products.ownerId))).limit(1);
   return row ?? null;
 }
 
 export async function createProduct(input: ProductInput) {
   const data = productInput.parse(input);
   const id = newId("prd");
-  await getDb().insert(products).values({ id, ...data });
+  await getDb().insert(products).values({ id, ownerId: await currentUid(), ...data });
   return (await getProduct(id))!;
 }
 
 export async function updateProduct(id: string, input: Partial<ProductInput>) {
   const data = productInput.partial().parse(input);
+  if (!(await getProduct(id))) return null;
   await getDb()
     .update(products)
     .set({ ...data, updatedAt: Date.now() })
@@ -108,14 +120,16 @@ export async function updateProduct(id: string, input: Partial<ProductInput>) {
 }
 
 export async function deleteProduct(id: string) {
-  await getDb().delete(products).where(eq(products.id, id));
+  await getDb()
+    .delete(products)
+    .where(and(eq(products.id, id), await ownedBy(products.ownerId)));
 }
 
 export async function productCategories() {
   const rows = await getDb()
     .select({ category: products.category, n: sql<number>`count(*)` })
     .from(products)
-    .where(sql`${products.category} is not null and ${products.category} != ''`)
+    .where(and(sql`${products.category} is not null and ${products.category} != ''`, await ownedBy(products.ownerId)))
     .groupBy(products.category)
     .orderBy(asc(products.category));
   return rows.map((r) => ({ name: r.category!, count: Number(r.n) }));
@@ -123,22 +137,30 @@ export async function productCategories() {
 
 export async function productTags() {
   const set = new Set<string>();
-  for (const r of await getDb().select({ tags: products.tags }).from(products)) r.tags.forEach((t) => set.add(t));
+  for (const r of await getDb().select({ tags: products.tags }).from(products).where(await ownedBy(products.ownerId))) r.tags.forEach((t) => set.add(t));
   return [...set].sort();
 }
 
 export async function productStatusCounts() {
   const out: Record<string, number> = {};
-  const rows = await getDb().select({ s: products.status, n: sql<number>`count(*)` }).from(products).groupBy(products.status);
+  const rows = await getDb()
+    .select({ s: products.status, n: sql<number>`count(*)` })
+    .from(products)
+    .where(await ownedBy(products.ownerId))
+    .groupBy(products.status);
   for (const r of rows) out[r.s] = Number(r.n);
   return out;
 }
 
 /** Leaga (sau dezleaga, cu productId null) mai multe videouri de un produs dintr-o data. */
 export async function assignVideosToProduct(videoIds: string[], productId: string | null) {
-  if (productId && !(await getProduct(productId))) throw new Error("Produs inexistent");
+  if (productId && !(await getProduct(productId))) throw new Error("Product not found");
   if (!videoIds.length) return 0;
-  const rows = await getDb().update(videos).set({ productId }).where(inArray(videos.id, videoIds)).returning({ id: videos.id });
+  const rows = await getDb()
+    .update(videos)
+    .set({ productId })
+    .where(and(inArray(videos.id, videoIds), await ownedBy(videos.ownerId)))
+    .returning({ id: videos.id });
   return rows.length;
 }
 
@@ -148,7 +170,7 @@ export async function tagVideos(videoIds: string[], add: string[] = [], remove: 
   const remN = new Set(remove.map(normTag));
   const db = getDb();
   let changed = 0;
-  const rows = videoIds.length ? await db.select({ id: videos.id, tags: videos.tags }).from(videos).where(inArray(videos.id, videoIds)) : [];
+  const rows = videoIds.length ? await db.select({ id: videos.id, tags: videos.tags }).from(videos).where(and(inArray(videos.id, videoIds), await ownedBy(videos.ownerId))) : [];
   for (const r of rows) {
     const next = [...new Set([...r.tags.filter((t) => !remN.has(t)), ...addN])].slice(0, 30);
     if (next.join("\u0000") !== r.tags.join("\u0000")) {

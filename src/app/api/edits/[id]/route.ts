@@ -6,7 +6,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_: Request, { params }: Ctx) {
   return handle(async () => {
     const e = await getEdit((await params).id);
-    return e ? ok(e) : err("Edit inexistent", 404);
+    return e ? ok(e) : err("Edit not found", 404);
   });
 }
 export async function PATCH(req: Request, { params }: Ctx) {
