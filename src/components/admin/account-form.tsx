@@ -7,7 +7,7 @@ import { Field, Input } from "@/components/ui/form";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
 
-export function AccountForm({ name, email }: { name: string; email: string }) {
+export function AccountForm({ name, email, hasPassword = true }: { name: string; email: string; hasPassword?: boolean }) {
   const [n, setN] = useState(name);
   const [pw, setPw] = useState({ current: "", next: "" });
   const router = useRouter();
@@ -29,12 +29,13 @@ export function AccountForm({ name, email }: { name: string; email: string }) {
       <Card>
         <CardHeader title="Password" />
         <div className="grid gap-3 p-5 sm:grid-cols-2">
-          <Field label="Current password"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+          {!hasPassword && <p className="text-sm text-muted sm:col-span-2">You signed up with Google or Facebook. Set a password if you also want to sign in with email.</p>}
+          {hasPassword && <Field label="Current password"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>}
           <Field label="New password" hint="at least 8 characters"><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
           <div className="flex justify-end sm:col-span-2">
-            <Button variant="primary" disabled={!pw.current || pw.next.length < 8} onClick={async () => {
-              try { await api("/api/account", { method: "PATCH", json: { currentPassword: pw.current, newPassword: pw.next } }); toast("Password changed"); setPw({ current: "", next: "" }); } catch (e) { toast((e as Error).message, "error"); }
-            }}>Change password</Button>
+            <Button variant="primary" disabled={(hasPassword && !pw.current) || pw.next.length < 8} onClick={async () => {
+              try { await api("/api/account", { method: "PATCH", json: { currentPassword: pw.current, newPassword: pw.next } }); toast(hasPassword ? "Password changed" : "Password set"); router.refresh(); setPw({ current: "", next: "" }); } catch (e) { toast((e as Error).message, "error"); }
+            }}>{hasPassword ? "Change password" : "Set password"}</Button>
           </div>
         </div>
       </Card>

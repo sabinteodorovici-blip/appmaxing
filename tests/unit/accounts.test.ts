@@ -51,4 +51,29 @@ describe("conturi si separarea datelor", async () => {
     expect(await verifySessionValue(v)).toBe("usr_x");
     expect(await verifySessionValue(v.replace(/.$/, (c) => (c === "a" ? "b" : "a")))).toBeNull();
   });
+
+  it("login cu Google/Facebook: leaga contul existent dupa email, creeaza cont nou fara parola", async () => {
+    const g = { id: "g-1", email: "owner@example.com", emailVerified: true, name: "Owner G", avatarUrl: "https://x/a.png" };
+    const linked = await users.socialLogin("google", g);
+    expect(linked.created).toBe(false);
+    expect((await users.getUser(linked.user.id))?.googleId).toBe("g-1");
+    // a doua oara se gaseste dupa id, chiar daca emailul s-a schimbat
+    expect((await users.socialLogin("google", { ...g, email: "other@example.com" })).user.id).toBe(linked.user.id);
+
+    // email neconfirmat: nu se leaga de contul existent
+    await expect(users.socialLogin("google", { ...g, id: "g-2", email: "client@example.com", emailVerified: false })).rejects.toThrow(/verified/);
+
+    const fb = await users.socialLogin("facebook", { id: "fb-9", email: "new@example.com", emailVerified: true, name: "New Person", avatarUrl: null });
+    expect(fb.created).toBe(true);
+    expect(fb.user.role).toBe("user");
+    expect(users.publicUser(fb.user).hasPassword).toBe(false);
+    expect(await users.login("new@example.com", "")).toBeNull();
+    await users.changePassword(fb.user.id, "", "brand-new-pass");
+    expect(await users.login("new@example.com", "brand-new-pass")).not.toBeNull();
+
+    await expect(users.socialLogin("facebook", { id: "fb-10", email: null, emailVerified: false, name: "No Mail", avatarUrl: null })).rejects.toThrow(/email/);
+    process.env.SIGNUPS_DISABLED = "1";
+    await expect(users.socialLogin("google", { id: "g-3", email: "late@example.com", emailVerified: true, name: "Late", avatarUrl: null })).rejects.toThrow(/closed/);
+    delete process.env.SIGNUPS_DISABLED;
+  });
 });

@@ -6,10 +6,11 @@ import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
 import { checkAppPassword, appPassword } from "../auth";
 import { currentUid, forgetAdminCache } from "../scope";
+import type { OAuthProfile, Provider } from "../oauth/providers";
 
 const { users } = schema;
 export type User = typeof users.$inferSelect;
-export type PublicUser = Omit<User, "passwordHash">;
+export type PublicUser = Omit<User, "passwordHash"> & { hasPassword: boolean };
 
 const scrypt = promisify(crypto.scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -28,9 +29,8 @@ export async function verifyPassword(pw: string, stored: string) {
 }
 
 export function publicUser(u: User): PublicUser {
-  const { passwordHash: _h, ...rest } = u;
-  void _h;
-  return rest;
+  const { passwordHash, ...rest } = u;
+  return { ...rest, hasPassword: passwordHash !== "" };
 }
 
 export const signupInput = z.object({
@@ -92,6 +92,36 @@ export async function login(emailRaw: string, password: string) {
   return u;
 }
 
+/**
+ * Login / inregistrare cu Google sau Facebook.
+ * 1) contul deja legat de acel id -> intra; 2) cont existent cu acelasi email confirmat -> il leaga;
+ * 3) altfel creeaza un cont nou (fara parola), daca inregistrarile sunt deschise.
+ */
+export async function socialLogin(provider: Provider, p: OAuthProfile) {
+  const db = getDb();
+  const col = provider === "google" ? users.googleId : users.facebookId;
+  const key = provider === "google" ? "googleId" : "facebookId";
+  let [u] = await db.select().from(users).where(eq(col, p.id)).limit(1);
+  if (!u && p.email && p.emailVerified) {
+    [u] = await db.select().from(users).where(eq(users.email, p.email)).limit(1);
+    if (u) await db.update(users).set({ [key]: p.id }).where(eq(users.id, u.id));
+  }
+  if (u) {
+    if (u.status !== "active") throw new Error("This account is disabled. Contact the admin.");
+    await db.update(users).set({ lastLoginAt: Date.now(), ...(u.avatarUrl ? {} : { avatarUrl: p.avatarUrl }) }).where(eq(users.id, u.id));
+    return { user: u, created: false };
+  }
+  if ((await countUsers()) === 0) throw new Error("Create the owner account with email and password first.");
+  if (process.env.SIGNUPS_DISABLED === "1") throw new Error("Sign ups are closed right now. Ask the admin for an invite.");
+  if (!p.email) throw new Error(`Your ${provider === "google" ? "Google" : "Facebook"} account didn't share an email address. Sign up with email instead.`);
+  if (!p.emailVerified) throw new Error("Your email address isn't verified with Google yet. Verify it or sign up with email.");
+  const id = newId("usr");
+  const role = adminEmails().includes(p.email) ? "admin" : "user";
+  await db.insert(users).values({ id, email: p.email, name: p.name.slice(0, 80), passwordHash: "", [key]: p.id, avatarUrl: p.avatarUrl, role, lastLoginAt: Date.now() });
+  if (role === "admin") forgetAdminCache();
+  return { user: (await getUser(id))!, created: true };
+}
+
 export async function getUser(id: string) {
   const [u] = await getDb().select().from(users).where(eq(users.id, id)).limit(1);
   return u ?? null;
@@ -118,7 +148,8 @@ export async function requireAdmin() {
 
 export async function changePassword(uid: string, current: string, next: string) {
   const u = await getUser(uid);
-  if (!u || !(await verifyPassword(current, u.passwordHash))) throw new Error("Current password is wrong");
+  // Conturile create cu Google/Facebook nu au parola: o pot seta fara cea curenta.
+  if (!u || (u.passwordHash !== "" && !(await verifyPassword(current, u.passwordHash)))) throw new Error("Current password is wrong");
   z.string().min(8, "Password must have at least 8 characters").max(200).parse(next);
   await getDb().update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, uid));
 }
