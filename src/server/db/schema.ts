@@ -12,7 +12,16 @@ export const products = sqliteTable("products", {
   url: text("url"),
   image: text("image"),
   notes: text("notes"),
+  description: text("description"),
+  category: text("category"),
+  price: real("price"),
+  currency: text("currency").notNull().default("EUR"),
+  status: text("status").notNull().default("active"), // active | testing | winner | paused | archived
+  tags: text("tags", { mode: "json" }).$type<string[]>().notNull().default([]),
+  // Unghiuri de vanzare / hook-uri care merg pentru produs; se folosesc ca hook-uri implicite.
+  angles: text("angles", { mode: "json" }).$type<string[]>().notNull().default([]),
   createdAt: integer("created_at").notNull().$defaultFn(now),
+  updatedAt: integer("updated_at").notNull().default(0).$defaultFn(now),
 });
 
 export const videos = sqliteTable(

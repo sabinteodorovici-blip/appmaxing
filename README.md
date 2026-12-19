@@ -52,16 +52,37 @@ buton apasat de doua ori da aceleasi variante. Butonul de reincarcare de langa o
 schimba seed-ul (variante noi pentru acea Pagina). Intervalele se seteaza in tab-ul
 **Variante** din template sau edit. Metadatele originale se sterg la fiecare randare.
 
+## Produse
+
+Sectiunea **Produse** grupeaza produsele pe categorii, cu status (activ, in test, castigator,
+pauza, arhivat), pret, taguri si **unghiuri de vanzare**. Unghiurile devin hook-urile implicite
+cand creezi un edit pentru un video al produsului (primul = hook, restul = variante per Pagina).
+In **Biblioteca** poti vedea videourile grupate pe produse (butonul *Pe produse*) si poti selecta
+mai multe clipuri ca sa le muti la un produs, sa le pui taguri sau sa le stergi.
+
+## Server MCP (Claude)
+
+Claude poate importa videouri (ex. linkuri din Higgsfield), pune hook-uri si subtitrari, genera
+variante si programa postari. Instalare in Claude Code:
+
+```bash
+claude mcp add appmaxing --scope user -- "$(pwd)/scripts/mcp-stdio.sh"
+```
+
+Detalii si lista de tool-uri: [docs/MCP.md](docs/MCP.md) si pagina **Server MCP** din aplicatie.
+
 ## Structura
 
 ```
 src/app/(dashboard)/   ecranele: Acasa, Biblioteca, Produse, Editor, Template-uri, Pagini, Randari
-src/app/api/           API REST (folosit de interfata si, mai tarziu, de serverul MCP)
+src/app/api/           API REST (folosit de interfata) + /api/mcp (MCP prin HTTP)
 src/server/services/   logica: videos, transcripts, edits, templates, pages, renders, assets
 src/server/media/      ffprobe, ffmpeg, whisper, generare .ass, filter_complex (graph.ts)
 src/server/jobs/       coada in SQLite + handler-ele ingest / transcribe / render
 src/lib/               cod comun client + server: schema template (Zod), variante, crop, subtitrari
+src/server/mcp/        serverul MCP (tool-urile pentru Claude)
 worker/                procesul care ruleaza joburile
+mcp/                   pornirea serverului MCP pe stdio (scripts/mcp-stdio.sh)
 public/fonts/          fonturile folosite si in preview, si in randare (licenta OFL)
 data/  storage/  models/   create la rulare, nu intra in git
 ```
@@ -76,6 +97,9 @@ data/  storage/  models/   create la rulare, nu intra in git
 | `WHISPER_LANGUAGE` | `en` | limba videourilor |
 | `WHISPER_THREADS` | `8` | fire pentru Whisper |
 | `APPMAXING_DB`, `APPMAXING_STORAGE` | `data/appmaxing.db`, `storage` | unde stau datele |
+| `APPMAXING_PASSWORD` | gol | parola pentru interfata (obligatorie pe server) |
+| `MCP_TOKEN` | gol | activeaza MCP prin HTTP la `/api/mcp` |
+| `APPMAXING_PUBLIC_URL` | `http://localhost:3000` | adresa folosita in linkurile din raspunsurile MCP |
 
 ## Teste
 
@@ -93,8 +117,7 @@ pnpm lint
   `public/fonts`; numele trebuie sa fie identic in preview si in ffmpeg.
 - **Reset complet**: opreste aplicatia si sterge `data/` si `storage/`.
 
-## Mutarea pe server (mai tarziu)
+## Mutarea pe server
 
-Codul e gandit pentru asta: tot ce atinge discul trece prin `src/server/config.ts`, coada
-de joburi e in baza de date, iar worker-ul e un proces separat. Pe server: Postgres in loc
-de SQLite (schimbam driverul Drizzle), `storage/` pe S3/R2, worker-ul pe o masina cu ffmpeg.
+Exista `Dockerfile` + `docker-compose.yml` (web, worker, HTTPS automat cu Caddy). Pasii, backup,
+mutarea datelor de pe Mac si conectarea lui Claude la server: [docs/DEPLOY.md](docs/DEPLOY.md).

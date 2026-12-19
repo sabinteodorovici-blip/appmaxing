@@ -10,12 +10,12 @@ import { listProducts } from "@/server/services/products";
 import { fileUrl } from "@/server/config";
 import { formatDuration, timeAgo } from "@/lib/utils";
 
-export default function HomePage() {
+export default async function HomePage() {
   const videos = listVideos();
   const renders = listRenders({ limit: 8 });
   const stats = renderStats();
   const pages = listPages();
-  const products = listProducts();
+  const products = await listProducts();
 
   return (
     <>
@@ -30,7 +30,7 @@ export default function HomePage() {
         }
       />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Videouri in biblioteca" value={videos.length} hint={`${products.length} produse`} />
+        <Stat label="Videouri in biblioteca" value={videos.length} hint={`${products.length} produse active`} />
         <Stat label="Randari gata" value={stats.done ?? 0} accent hint={`${(stats.queued ?? 0) + (stats.running ?? 0)} in lucru`} />
         <Stat label="Pagini" value={pages.filter((p) => p.active).length} hint={`${pages.length} in total`} />
         <Stat label="Erori" value={stats.error ?? 0} hint="randari esuate" />

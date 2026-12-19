@@ -10,6 +10,6 @@ export async function GET(_: Request, { params }: Ctx) {
 export async function POST(req: Request, { params }: Ctx) {
   return handle(async () => {
     const b = await body<{ templateId?: string }>(req);
-    return ok(createEdit((await params).id, b.templateId), { status: 201 });
+    return ok(await createEdit((await params).id, b.templateId), { status: 201 });
   });
 }

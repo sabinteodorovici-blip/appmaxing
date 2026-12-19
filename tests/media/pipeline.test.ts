@@ -67,7 +67,7 @@ describe("pipeline complet (ffmpeg real)", async () => {
       language: "en",
       words: "This product changed my morning routine completely".split(" ").map((t, i) => ({ text: t, start: i * 600, end: i * 600 + 500 })),
     });
-    const edit = createEdit(videoId);
+    const edit = await createEdit(videoId);
     updateEdit(edit.id, {
       overrides: { logo: { enabled: true, assetId: logoId, corner: "tr" }, crop: { mode: "center" } },
       hooks: [{ id: "h1", text: "You need this: really", variants: ["Stop scrolling"], startMs: 0, endMs: 2500 }],
@@ -100,7 +100,7 @@ describe("pipeline complet (ffmpeg real)", async () => {
     makeClip(clip, 1280, 720, 3, false);
     const { video } = await importVideoFile({ tmpPath: clip, filename: "mute.mp4" });
     await drain(["ingest"]);
-    const edit = createEdit(video.id);
+    const edit = await createEdit(video.id);
     updateEdit(edit.id, { overrides: { crop: { mode: "blurpad" } } });
     const { renderIds } = enqueueRenders(edit.id, null);
     await drain(["render"]);
@@ -121,7 +121,7 @@ describe("pipeline complet (ffmpeg real)", async () => {
     expect(listVideos({ status: "untranscribed" }).length).toBe(1);
     expect(listVideos({ status: "edited" }).length).toBe(2);
     expect(listVideos({ q: "Produs" }).length).toBe(1);
-    expect(listProducts()).toEqual([]);
+    expect(await listProducts()).toEqual([]);
   });
 
   it("pastreaza un exemplu pentru inspectie vizuala", () => {

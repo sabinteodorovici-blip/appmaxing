@@ -9,7 +9,7 @@ import { TranscriptEditor } from "@/components/library/transcript-editor";
 import { NewEditButton, TranscribeButton } from "@/components/library/video-actions";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { getVideo } from "@/server/services/videos";
-import { listProducts } from "@/server/services/products";
+import { productOptions } from "@/server/services/products";
 import { getTranscript } from "@/server/services/transcripts";
 import { editsForVideo } from "@/server/services/edits";
 import { listRenders } from "@/server/services/renders";
@@ -21,7 +21,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const video = getVideo(id);
   if (!video) notFound();
-  const products = listProducts();
+  const products = (await productOptions());
   const transcript = getTranscript(id);
   const tJob = latestJobFor(id, "transcribe");
   const transcribing = tJob && (tJob.status === "queued" || tJob.status === "running");

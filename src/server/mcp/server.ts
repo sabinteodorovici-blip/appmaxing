@@ -1,0 +1,705 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { config, fileUrl, fromStorageRel } from "../config";
+import { copyLocalToTemp, downloadToTemp } from "../download";
+import { activeJobs, latestJobFor } from "../jobs/queue";
+import * as products from "../services/products";
+import * as videosSvc from "../services/videos";
+import * as transcripts from "../services/transcripts";
+import * as edits from "../services/edits";
+import * as renders from "../services/renders";
+import * as pagesSvc from "../services/pages";
+import * as templates from "../services/templates";
+import * as assets from "../services/assets";
+import * as posts from "../services/posts";
+import { PRODUCT_STATUSES } from "../services/products";
+import type { HookItem } from "@/lib/template-schema";
+
+export type McpOptions = {
+  /** Permite import_video cu o cale locala (doar prin stdio, pe calculatorul tau). */
+  allowLocalPaths: boolean;
+  /** URL-ul public al aplicatiei, pentru linkuri catre fisiere (ex. https://app.domeniu.ro). */
+  publicUrl?: string;
+};
+
+const INSTRUCTIONS = `AppMaxing: biblioteca video pe produse ecom + editor (hooks, subtitrari, logo, crop 9:16) + variante unice per Pagina + programare postari.
+Flux tipic: 1) find_or_create_product, 2) import_video (link direct de download, ex. din Higgsfield) legat de produs, 3) wait_for pana videoul e "ready", 4) create_edit cu hook-uri (in engleza, scurte, primul rand al videoului), 5) preview_variants, 6) render pentru Pagini sau schedule_post (care pune singur randarile in coada).
+Toate videourile si textele sunt in engleza. Timpii sunt in milisecunde; datele calendaristice sunt ISO 8601 sau ms epoch UTC.
+Worker-ul (pnpm worker) trebuie sa ruleze ca importurile, transcrierile si randarile sa avanseze.`;
+
+function json(data: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] };
+}
+
+function fail(e: unknown) {
+  return { isError: true, content: [{ type: "text" as const, text: `Eroare: ${(e as Error)?.message ?? String(e)}` }] };
+}
+
+function toMs(v: string | number | undefined | null) {
+  if (v == null || v === "") return undefined;
+  if (typeof v === "number") return v;
+  const n = Number(v);
+  if (Number.isFinite(n)) return n;
+  const t = Date.parse(v);
+  if (Number.isNaN(t)) throw new Error(`Data invalida: ${v}`);
+  return t;
+}
+
+const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString() : null);
+
+export function createAppMaxingMcp(opts: McpOptions) {
+  const server = new McpServer({ name: "appmaxing", version: "0.2.0" }, { instructions: INSTRUCTIONS });
+  const abs = (rel: string | null | undefined) => {
+    const u = fileUrl(rel);
+    return u && opts.publicUrl ? `${opts.publicUrl.replace(/\/$/, "")}${u}` : u;
+  };
+
+  // Ajutor: inregistreaza un tool si transforma erorile in raspunsuri lizibile pentru Claude.
+  function tool<S extends z.ZodRawShape>(
+    name: string,
+    description: string,
+    shape: S,
+    fn: (args: z.infer<z.ZodObject<S>>) => unknown | Promise<unknown>,
+    annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean } = {},
+  ) {
+    server.registerTool(name, { description, inputSchema: shape, annotations }, (async (args: z.infer<z.ZodObject<S>>) => {
+      try {
+        return json(await fn(args));
+      } catch (e) {
+        return fail(e);
+      }
+    }) as never);
+  }
+
+  const videoView = (v: NonNullable<ReturnType<typeof videosSvc.getVideo>>) => ({
+    id: v.id,
+    title: v.title,
+    status: v.status,
+    error: v.error,
+    productId: v.productId,
+    source: v.source,
+    tags: v.tags,
+    width: v.width,
+    height: v.height,
+    durationMs: v.durationMs,
+    hasAudio: v.hasAudio,
+    thumbUrl: abs(v.thumbPath),
+    createdAt: iso(v.createdAt),
+  });
+
+  const renderView = (r: NonNullable<ReturnType<typeof renders.getRender>>) => ({
+    id: r.id,
+    editId: r.editId,
+    pageId: r.pageId,
+    batchId: r.batchId,
+    status: r.status,
+    progress: r.progress,
+    error: r.error,
+    durationMs: r.durationMs,
+    sizeBytes: r.sizeBytes,
+    hookTexts: r.variantParams.hookTexts,
+    fileUrl: abs(r.outputPath),
+    filePath: r.outputPath ? fromStorageRel(r.outputPath) : null,
+    thumbUrl: abs(r.thumbPath),
+    finishedAt: iso(r.finishedAt),
+  });
+
+  async function resolveProductId(a: { productId?: string | null; productName?: string | null; createProductIfMissing?: boolean }) {
+    if (a.productId) {
+      if (!(await products.getProduct(a.productId))) throw new Error(`Produs inexistent: ${a.productId}`);
+      return a.productId;
+    }
+    if (a.productName) {
+      const p = await products.findProductByName(a.productName);
+      if (p) return p.id;
+      if (a.createProductIfMissing ?? true) return (await products.createProduct({ name: a.productName })).id;
+      throw new Error(`Nu exista produsul "${a.productName}"`);
+    }
+    return null;
+  }
+
+  const hookInput = z.object({
+    text: z.string().min(1).max(200).describe("Textul hook-ului, in engleza, scurt (max ~8 cuvinte)"),
+    variants: z.array(z.string().max(200)).max(20).optional().describe("Formulari alternative; fiecare Pagina primeste alta"),
+    startMs: z.number().int().min(0).optional(),
+    endMs: z.number().int().min(0).nullable().optional().describe("null = pana la final; implicit 3000"),
+  });
+  const toHooks = (hs: Array<z.infer<typeof hookInput>>): HookItem[] =>
+    hs.map((h, i) => ({ id: `h${i + 1}`, text: h.text, variants: h.variants ?? [], startMs: h.startMs ?? 0, endMs: h.endMs === undefined ? 3000 : h.endMs }));
+
+  const styleInput = {
+    templateId: z.string().nullable().optional().describe("Template de stil (vezi list_templates); null = cel implicit"),
+    captions: z.boolean().optional().describe("Subtitrari automate pornite/oprite"),
+    captionHighlight: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe("Culoarea cuvantului activ, ex. #B8FF3C"),
+    logoAssetId: z.string().nullable().optional().describe("Logo (vezi list_logos); null = fara logo"),
+    cropMode: z.enum(["center", "blurpad"]).optional().describe("center = taie la 9:16, blurpad = video intreg pe fundal blurat"),
+    trimStartMs: z.number().int().min(0).optional(),
+    trimEndMs: z.number().int().min(0).nullable().optional(),
+    name: z.string().max(200).optional(),
+  };
+
+  function applyStyle(editId: string, a: z.infer<z.ZodObject<typeof styleInput>> & { hooks?: Array<z.infer<typeof hookInput>> }) {
+    const e = edits.getEdit(editId);
+    if (!e) throw new Error("Edit inexistent");
+    const o = structuredClone(e.overrides ?? {});
+    if (a.captions !== undefined) o.captions = { ...o.captions, enabled: a.captions };
+    if (a.captionHighlight) o.captions = { ...o.captions, highlightColor: a.captionHighlight };
+    if (a.logoAssetId !== undefined) o.logo = a.logoAssetId ? { ...o.logo, enabled: true, assetId: a.logoAssetId } : { ...o.logo, enabled: false };
+    if (a.cropMode) o.crop = { ...o.crop, mode: a.cropMode };
+    return edits.updateEdit(editId, {
+      overrides: o,
+      ...(a.templateId !== undefined ? { templateId: a.templateId } : {}),
+      ...(a.hooks ? { hooks: toHooks(a.hooks) } : {}),
+      ...(a.trimStartMs !== undefined ? { trimStartMs: a.trimStartMs } : {}),
+      ...(a.trimEndMs !== undefined ? { trimEndMs: a.trimEndMs } : {}),
+      ...(a.name ? { name: a.name } : {}),
+    });
+  }
+
+  const editView = (id: string) => {
+    const e = edits.getEdit(id);
+    if (!e) throw new Error("Edit inexistent");
+    const spec = edits.resolveEditSpec(e);
+    return {
+      id: e.id,
+      videoId: e.videoId,
+      name: e.name,
+      templateId: e.templateId,
+      hooks: e.hooks,
+      trimStartMs: e.trimStartMs,
+      trimEndMs: e.trimEndMs,
+      style: {
+        captions: spec.captions.enabled,
+        captionFont: spec.captions.font,
+        captionHighlight: spec.captions.highlightColor,
+        hookFont: spec.hook.font,
+        logo: spec.logo.enabled ? spec.logo.assetId : null,
+        crop: spec.crop.mode,
+      },
+      editorUrl: `${(opts.publicUrl ?? "").replace(/\/$/, "")}/editor/${e.id}`,
+    };
+  };
+
+  // ---------------- Produse ----------------
+
+  tool(
+    "list_products",
+    "Lista produselor ecom cu numarul de videouri, edituri si randari. Implicit fara cele arhivate.",
+    {
+      q: z.string().optional().describe("Cauta in nume, SKU, categorie, taguri"),
+      category: z.string().optional(),
+      status: z.enum(["all", ...PRODUCT_STATUSES]).optional(),
+      tag: z.string().optional(),
+    },
+    async (a) =>
+      (await products.listProducts(a)).map((p) => ({
+        id: p.id, name: p.name, category: p.category, status: p.status, price: p.price, currency: p.currency, tags: p.tags,
+        angles: p.angles, videoCount: p.videoCount, readyCount: p.readyCount, editCount: p.editCount, renderCount: p.renderCount,
+      })),
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "get_product",
+    "Detaliile unui produs, cu unghiurile de vanzare si toate videourile lui.",
+    { productId: z.string() },
+    async ({ productId }) => (await products.productSummary(productId)) ?? Promise.reject(new Error("Produs inexistent")),
+    { readOnlyHint: true },
+  );
+
+  const productFields = {
+    category: z.string().max(80).nullable().optional(),
+    price: z.number().min(0).nullable().optional(),
+    currency: z.string().length(3).optional(),
+    status: z.enum(PRODUCT_STATUSES).optional(),
+    sku: z.string().max(100).nullable().optional(),
+    url: z.string().max(500).nullable().optional().describe("Link catre produs in magazin"),
+    image: z.string().max(500).nullable().optional().describe("Link imagine produs"),
+    description: z.string().max(4000).nullable().optional(),
+    notes: z.string().max(2000).nullable().optional(),
+    tags: z.array(z.string()).max(30).optional(),
+    angles: z.array(z.string().max(200)).max(50).optional().describe("Unghiuri de vanzare / hook-uri in engleza; devin hook-urile implicite"),
+  };
+
+  tool(
+    "find_or_create_product",
+    "Gaseste produsul dupa nume (fara diferenta de majuscule) sau il creeaza. Daca exista, campurile date il actualizeaza.",
+    { name: z.string().min(1).max(200), ...productFields },
+    async ({ name, ...rest }) => {
+      const existing = await products.findProductByName(name);
+      const clean = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+      if (existing) return { created: false, product: Object.keys(clean).length ? await products.updateProduct(existing.id, clean) : existing };
+      return { created: true, product: await products.createProduct({ name, ...clean }) };
+    },
+  );
+
+  tool(
+    "update_product",
+    "Modifica un produs (nume, categorie, pret, status, unghiuri de vanzare etc.).",
+    { productId: z.string(), name: z.string().min(1).max(200).optional(), ...productFields },
+    async ({ productId, ...rest }) => {
+      if (!(await products.getProduct(productId))) throw new Error("Produs inexistent");
+      return products.updateProduct(productId, Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)));
+    },
+    { idempotentHint: true },
+  );
+
+  // ---------------- Videouri ----------------
+
+  tool(
+    "list_videos",
+    "Cauta videouri in biblioteca.",
+    {
+      q: z.string().optional(),
+      productId: z.string().optional().describe('ID produs sau "none" pentru videouri fara produs'),
+      source: z.string().optional().describe("upload | higgsfield | ugc | other"),
+      status: z.enum(["all", "untranscribed", "transcribed", "edited", "rendered"]).optional(),
+      tag: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    },
+    ({ limit, ...f }) =>
+      videosSvc.listVideos(f).slice(0, limit ?? 50).map((v) => ({ ...videoView(v), hasTranscript: v.hasTranscript, editCount: v.editCount, renderCount: v.renderCount })),
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "get_video",
+    "Un video cu transcriptul (text) si editurile lui.",
+    { videoId: z.string() },
+    ({ videoId }) => {
+      const v = videosSvc.getVideo(videoId);
+      if (!v) throw new Error("Video inexistent");
+      const words = transcripts.effectiveWords(videoId);
+      return {
+        ...videoView(v),
+        transcript: words.length ? words.map((w) => w.text).join(" ") : null,
+        edits: edits.editsForVideo(videoId).map((e) => ({ id: e.id, name: e.name, hooks: e.hooks.map((h) => h.text) })),
+      };
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "import_video",
+    `Importa un video in biblioteca dintr-un link direct de download (ex. Higgsfield)${opts.allowLocalPaths ? " sau dintr-o cale locala" : ""}. Duplicatele (acelasi fisier) sunt recunoscute. Dupa import urmeaza procesarea (proxy, thumbnail, transcriere): foloseste wait_for.`,
+    {
+      url: z.string().url().optional(),
+      ...(opts.allowLocalPaths ? { path: z.string().optional().describe("Cale absoluta pe calculatorul local") } : {}),
+      productId: z.string().optional(),
+      productName: z.string().optional().describe("Alternativ la productId; produsul se creeaza daca nu exista"),
+      title: z.string().max(200).optional(),
+      tags: z.array(z.string()).max(30).optional(),
+      source: z.string().max(40).optional().describe('Implicit "higgsfield" daca linkul e de la Higgsfield, altfel "other"'),
+    },
+    async (a) => {
+      const p = (a as { path?: string }).path;
+      if (!a.url && !p) throw new Error("Da un url sau o cale");
+      const productId = await resolveProductId(a);
+      const got = a.url ? await downloadToTemp(a.url) : await copyLocalToTemp(p!);
+      const source = a.source ?? (a.url && /higgsfield/i.test(a.url) ? "higgsfield" : a.url ? "other" : "upload");
+      const r = await videosSvc.importVideoFile({ tmpPath: got.tmpPath, filename: got.filename, productId, source, title: a.title, tags: a.tags?.map(products.normTag) });
+      if (r.duplicate && productId && !r.video.productId) await products.assignVideosToProduct([r.video.id], productId);
+      return { duplicate: r.duplicate, video: videoView(videosSvc.getVideo(r.video.id)!) };
+    },
+  );
+
+  tool(
+    "update_videos",
+    "Modifica unul sau mai multe videouri: le leaga de un produs, adauga/scoate taguri sau schimba titlul (doar pentru un singur video).",
+    {
+      videoIds: z.array(z.string()).min(1).max(500),
+      productId: z.string().nullable().optional().describe("null = scoate produsul"),
+      productName: z.string().optional(),
+      addTags: z.array(z.string()).optional(),
+      removeTags: z.array(z.string()).optional(),
+      title: z.string().max(200).optional(),
+    },
+    async (a) => {
+      let moved = 0;
+      if (a.productId !== undefined || a.productName) {
+        const pid = a.productId === null ? null : await resolveProductId(a);
+        moved = await products.assignVideosToProduct(a.videoIds, pid);
+      }
+      const tagged = a.addTags || a.removeTags ? await products.tagVideos(a.videoIds, a.addTags, a.removeTags) : 0;
+      if (a.title) {
+        if (a.videoIds.length !== 1) throw new Error("Titlul se poate schimba doar pentru un video");
+        videosSvc.updateVideo(a.videoIds[0], { title: a.title });
+      }
+      return { moved, tagged };
+    },
+    { idempotentHint: true },
+  );
+
+  // ---------------- Transcriere ----------------
+
+  tool(
+    "get_transcript",
+    "Transcriptul unui video: textul si cuvintele cu timpi (ms).",
+    { videoId: z.string(), withTimings: z.boolean().optional() },
+    ({ videoId, withTimings }) => {
+      const t = transcripts.getTranscript(videoId);
+      if (!t) return { status: "missing", hint: "Foloseste transcribe_video sau asteapta ingest-ul" };
+      const words = t.editedWords ?? t.words;
+      return {
+        model: t.model,
+        edited: !!t.editedWords,
+        text: words.map((w) => w.text).join(" "),
+        words: withTimings ? words.map((w) => ({ text: w.text, start: Math.round(w.start), end: Math.round(w.end) })) : undefined,
+      };
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "transcribe_video",
+    "Porneste (din nou) transcrierea Whisper pentru un video. Corecturile anterioare se pierd.",
+    { videoId: z.string() },
+    ({ videoId }) => {
+      if (!videosSvc.getVideo(videoId)) throw new Error("Video inexistent");
+      return { jobId: transcripts.requestTranscription(videoId) };
+    },
+  );
+
+  tool(
+    "correct_transcript",
+    "Corecteaza cuvinte gresite in subtitrari (ex. numele produsului). Inlocuieste fiecare cuvant egal cu 'from' (fara diferenta de majuscule si punctuatie) cu 'to'.",
+    { videoId: z.string(), replacements: z.array(z.object({ from: z.string().min(1), to: z.string().min(1) })).min(1).max(50) },
+    ({ videoId, replacements }) => {
+      const words = transcripts.effectiveWords(videoId);
+      if (!words.length) throw new Error("Videoul nu are transcript");
+      const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
+      const map = new Map(replacements.map((r) => [norm(r.from), r.to]));
+      let changed = 0;
+      const next = words.map((w) => {
+        const to = map.get(norm(w.text));
+        if (!to) return w;
+        changed++;
+        const trail = /[.,!?;:]+$/.exec(w.text)?.[0] ?? "";
+        return { ...w, text: to + (to.endsWith(trail) ? "" : trail) };
+      });
+      transcripts.saveEditedWords(videoId, next);
+      return { changed };
+    },
+  );
+
+  // ---------------- Stiluri, Pagini, logo-uri ----------------
+
+  tool(
+    "list_templates",
+    "Template-urile de stil (fonturi, culori, pozitii hook/subtitrari).",
+    {},
+    () => templates.listTemplates().map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault, hookFont: t.spec.hook.font, captionFont: t.spec.captions.font, highlight: t.spec.captions.highlightColor, crop: t.spec.crop.mode })),
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "list_pages",
+    "Paginile (conturile) pe care se posteaza; fiecare primeste o varianta unica a videoului.",
+    { onlyActive: z.boolean().optional() },
+    ({ onlyActive }) =>
+      pagesSvc.listPages(onlyActive ?? false).map((p) => ({ id: p.id, name: p.name, platform: p.platform, handle: p.handle, active: p.active, defaultTemplateId: p.defaultTemplateId, hookPool: p.hookPool })),
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "list_logos",
+    "Logo-urile incarcate (pentru watermark).",
+    {},
+    () => assets.listAssets("logo").map((a) => ({ id: a.id, name: a.name, width: a.width, height: a.height })),
+    { readOnlyHint: true },
+  );
+
+  // ---------------- Edituri ----------------
+
+  tool(
+    "create_edit",
+    "Creeaza un edit (hook-uri + stil) pentru un video. Fara hooks, se folosesc unghiurile de vanzare ale produsului.",
+    { videoId: z.string(), hooks: z.array(hookInput).max(10).optional(), ...styleInput },
+    async (a) => {
+      const e = await edits.createEdit(a.videoId, a.templateId ?? null);
+      applyStyle(e.id, a);
+      return editView(e.id);
+    },
+  );
+
+  tool(
+    "update_edit",
+    "Modifica hook-urile sau stilul unui edit existent. hooks inlocuieste lista intreaga.",
+    { editId: z.string(), hooks: z.array(hookInput).max(10).optional(), ...styleInput },
+    ({ editId, ...a }) => {
+      applyStyle(editId, a);
+      return editView(editId);
+    },
+    { idempotentHint: true },
+  );
+
+  tool("get_edit", "Un edit cu hook-urile si stilul rezultat.", { editId: z.string() }, ({ editId }) => editView(editId), { readOnlyHint: true });
+
+  tool(
+    "preview_variants",
+    "Arata ce varianta primeste fiecare Pagina (hook ales, zoom, viteza, culoare) fara sa randeze.",
+    { editId: z.string(), pageIds: z.array(z.string()).optional().describe("Implicit toate Paginile active") },
+    ({ editId, pageIds }) => {
+      const e = edits.getEdit(editId);
+      if (!e) throw new Error("Edit inexistent");
+      const list = pageIds ? pageIds.map((id) => pagesSvc.getPage(id)).filter((p) => !!p) : pagesSvc.listPages(true);
+      return list.map((p) => {
+        const v = renders.variantFor(e, p);
+        return { pageId: p.id, pageName: p.name, hooks: v.hookTexts, zoom: +v.zoom.toFixed(3), speed: +v.speed.toFixed(3), mirror: v.mirror, captionHighlight: v.captionHighlight };
+      });
+    },
+    { readOnlyHint: true },
+  );
+
+  // ---------------- Randari ----------------
+
+  tool(
+    "render",
+    'Pune in coada randari pentru un edit: "master" = un fisier fara variatie, "all" = cate o varianta pentru fiecare Pagina activa, sau o lista de ID-uri de Pagini.',
+    { editId: z.string(), target: z.union([z.literal("master"), z.literal("all"), z.array(z.string()).min(1)]) },
+    ({ editId, target }) => renders.enqueueRenders(editId, target === "master" ? null : target),
+  );
+
+  tool(
+    "list_renders",
+    "Randarile recente (optional pentru un edit), cu link catre fisierul MP4.",
+    { editId: z.string().optional(), limit: z.number().int().min(1).max(200).optional() },
+    ({ editId, limit }) => renders.listRenders({ editId, limit: limit ?? 30 }).map((r) => ({ ...renderView(r.render), pageName: r.pageName, editName: r.editName })),
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "retry_render",
+    "Reincearca o randare esuata sau anulata.",
+    { renderId: z.string() },
+    ({ renderId }) => {
+      renders.retryRender(renderId);
+      return renderView(renders.getRender(renderId)!);
+    },
+  );
+
+  // ---------------- Asteptare / stare ----------------
+
+  tool(
+    "job_status",
+    "Joburile in curs (import, transcriere, randare). Daca stau mult 'queued', worker-ul nu ruleaza.",
+    {},
+    () => {
+      const jobs = activeJobs();
+      return {
+        queued: jobs.filter((j) => j.status === "queued").length,
+        running: jobs.filter((j) => j.status === "running").map((j) => ({ type: j.type, refId: j.refId, progress: +j.progress.toFixed(2) })),
+        workerConcurrency: config.workerConcurrency,
+      };
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "wait_for",
+    "Asteapta (maxim timeoutSec) pana videourile sunt importate (si optional transcrise) si/sau randarile sunt gata. Intoarce starea curenta chiar daca nu s-a terminat.",
+    {
+      videoIds: z.array(z.string()).optional(),
+      renderIds: z.array(z.string()).optional(),
+      batchId: z.string().optional(),
+      requireTranscript: z.boolean().optional().describe("Asteapta si transcrierea (implicit false)"),
+      timeoutSec: z.number().int().min(1).max(300).optional().describe("Implicit 90"),
+    },
+    async (a) => {
+      const deadline = Date.now() + (a.timeoutSec ?? 90) * 1000;
+      const renderIds = () => {
+        const ids = new Set(a.renderIds ?? []);
+        if (a.batchId) renders.listRenders({ limit: 500 }).filter((r) => r.render.batchId === a.batchId).forEach((r) => ids.add(r.render.id));
+        return [...ids];
+      };
+      const snapshot = () => {
+        const vids = (a.videoIds ?? []).map((id) => {
+          const v = videosSvc.getVideo(id);
+          const hasT = !!transcripts.getTranscript(id);
+          const done = !v || v.status === "error" || (v.status === "ready" && (!a.requireTranscript || hasT));
+          return { id, status: v?.status ?? "missing", error: v?.error ?? null, hasTranscript: hasT, done };
+        });
+        const rs = renderIds().map((id) => {
+          const r = renders.getRender(id);
+          return { ...(r ? renderView(r) : { id, status: "missing" }), done: !r || ["done", "error", "canceled"].includes(r.status) };
+        });
+        return { videos: vids, renders: rs, allDone: [...vids, ...rs].every((x) => x.done) };
+      };
+      let s = snapshot();
+      while (!s.allDone && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 1500));
+        s = snapshot();
+      }
+      return { ...s, timedOut: !s.allDone };
+    },
+    { readOnlyHint: true },
+  );
+
+  // ---------------- Programare postari ----------------
+
+  const scheduleInput = z
+    .union([
+      z.object({ mode: z.literal("auto"), startAt: z.union([z.string(), z.number()]).optional().describe("De cand incepe esalonarea") }),
+      z.object({ mode: z.literal("manual"), times: z.record(z.string(), z.union([z.string(), z.number()])).describe("pageId -> data/ora") }),
+      z.object({ mode: z.literal("draft") }),
+    ])
+    .describe("auto = esalonare anti-spam pe sloturile Paginilor; manual = ora exacta per Pagina; draft = doar salveaza");
+
+  const postInput = {
+    editId: z.string().optional(),
+    videoId: z.string().optional().describe("Alternativ: se creeaza un edit cu template-ul implicit"),
+    renderId: z.string().optional().describe("Alternativ: posteaza exact acest fisier randat"),
+    pageIds: z.union([z.literal("all"), z.array(z.string()).min(1)]),
+    caption: z.string().min(1).max(2200).describe("In engleza. Accepta spintax {a|b|c} si {{page}}; fiecare Pagina primeste caption unic"),
+    hashtags: z.array(z.string()).max(30).optional(),
+    firstComment: z.string().max(2000).nullable().optional(),
+    title: z.string().max(200).optional(),
+  };
+
+  const toPostInput = (a: z.infer<z.ZodObject<typeof postInput>> & { schedule: z.infer<typeof scheduleInput> }): posts.CreatePostInput => {
+    const s = a.schedule;
+    const schedule: posts.PostSchedule =
+      s.mode === "auto"
+        ? { mode: "auto", startAt: toMs(s.startAt) }
+        : s.mode === "manual"
+          ? { mode: "manual", times: Object.fromEntries(Object.entries(s.times).map(([k, v]) => [k, toMs(v)!])) }
+          : { mode: "draft" };
+    return { ...a, schedule };
+  };
+
+  tool(
+    "suggest_slots",
+    "Propune urmatoarele ore de postare per Pagina, respectand limitele anti-spam.",
+    { pageIds: z.union([z.literal("all"), z.array(z.string()).min(1)]), startAt: z.union([z.string(), z.number()]).optional() },
+    ({ pageIds, startAt }) => posts.suggestSlots(pageIds, { startAt: toMs(startAt) }).map((s) => ({ ...s, atIso: iso(s.at) })),
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "preview_post",
+    "Simuleaza o programare: ce caption si ce ora primeste fiecare Pagina. Nu salveaza nimic.",
+    { ...postInput, schedule: scheduleInput },
+    (a) => {
+      const r = posts.previewPost(toPostInput(a));
+      return { slots: r.slots.map((s) => ({ ...s, atIso: iso(s.at) })) };
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "schedule_post",
+    "Programeaza un video pe Pagini. Randarile lipsa per Pagina se pun automat in coada. Foloseste intai preview_post daca nu esti sigur.",
+    { ...postInput, schedule: scheduleInput },
+    (a) => posts.createPost(toPostInput(a)),
+  );
+
+  tool(
+    "list_posts",
+    "Postarile programate / publicate.",
+    {
+      status: z.string().optional(),
+      pageId: z.string().optional(),
+      from: z.union([z.string(), z.number()]).optional(),
+      to: z.union([z.string(), z.number()]).optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+    },
+    (a) => posts.listPosts({ ...a, from: toMs(a.from), to: toMs(a.to) }),
+    { readOnlyHint: true },
+  );
+
+  tool("get_post", "O postare cu starea pe fiecare Pagina.", { postId: z.string() }, ({ postId }) => posts.getPost(postId) ?? Promise.reject(new Error("Postare inexistenta")), { readOnlyHint: true });
+
+  tool(
+    "cancel_post",
+    "Anuleaza o postare (pe toate Paginile care inca nu au publicat).",
+    { postId: z.string() },
+    ({ postId }) => {
+      posts.cancelPost(postId);
+      return { ok: true };
+    },
+    { destructiveHint: true },
+  );
+
+  tool(
+    "reschedule_target",
+    "Muta publicarea pe o singura Pagina la alta ora.",
+    { targetId: z.string(), at: z.union([z.string(), z.number()]) },
+    ({ targetId, at }) => {
+      posts.rescheduleTarget(targetId, toMs(at)!);
+      return { ok: true, atIso: iso(toMs(at)) };
+    },
+  );
+
+  // ---------------- Flux complet ----------------
+
+  tool(
+    "produce_video",
+    "Flux complet intr-un pas: importa videoul (link sau ID existent), il leaga de produs, asteapta procesarea, creeaza editul cu hook-urile si fie pune randarile in coada pentru Pagini, fie programeaza postarea (daca dai caption + schedule).",
+    {
+      url: z.string().url().optional(),
+      ...(opts.allowLocalPaths ? { path: z.string().optional() } : {}),
+      videoId: z.string().optional().describe("Foloseste un video deja importat"),
+      productId: z.string().optional(),
+      productName: z.string().optional(),
+      title: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+      hooks: z.array(hookInput).max(10).optional(),
+      ...styleInput,
+      pageIds: z.union([z.literal("all"), z.literal("master"), z.array(z.string()).min(1)]).optional().describe('Implicit "all"'),
+      caption: z.string().max(2200).optional().describe("Daca e dat impreuna cu schedule, se programeaza postarea"),
+      hashtags: z.array(z.string()).max(30).optional(),
+      schedule: scheduleInput.optional(),
+      waitSec: z.number().int().min(5).max(280).optional().describe("Cat asteapta importul (implicit 180)"),
+    },
+    async (a) => {
+      let videoId = a.videoId;
+      let duplicate = false;
+      const productId = await resolveProductId(a);
+      if (!videoId) {
+        const p = (a as { path?: string }).path;
+        if (!a.url && !p) throw new Error("Da url, path sau videoId");
+        const got = a.url ? await downloadToTemp(a.url) : await copyLocalToTemp(p!);
+        const source = a.url && /higgsfield/i.test(a.url) ? "higgsfield" : a.url ? "other" : "upload";
+        const r = await videosSvc.importVideoFile({ tmpPath: got.tmpPath, filename: got.filename, productId, source, title: a.title, tags: a.tags?.map(products.normTag) });
+        videoId = r.video.id;
+        duplicate = r.duplicate;
+      }
+      if (productId) await products.assignVideosToProduct([videoId], productId);
+      const deadline = Date.now() + (a.waitSec ?? 180) * 1000;
+      // Asteapta importul si, daca subtitrarile sunt pornite, transcrierea (randarea citeste transcriptul cand ruleaza).
+      const transcribing = () => {
+        const j = latestJobFor(videoId!, "transcribe");
+        return !!j && (j.status === "queued" || j.status === "running");
+      };
+      const pending = (x: ReturnType<typeof videosSvc.getVideo>) =>
+        !!x &&
+        (x.status === "importing" ||
+          (x.status === "ready" && x.hasAudio && a.captions !== false && !transcripts.getTranscript(videoId!) &&
+            (transcribing() || !latestJobFor(videoId!, "transcribe"))));
+      let v = videosSvc.getVideo(videoId);
+      while (pending(v) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 1500));
+        v = videosSvc.getVideo(videoId);
+      }
+      if (!v) throw new Error("Video inexistent");
+      if (v.status === "error") throw new Error(`Importul a esuat: ${v.error}`);
+      const e = await edits.createEdit(videoId, a.templateId ?? null);
+      applyStyle(e.id, a);
+      const result: Record<string, unknown> = { video: videoView(v), duplicate, edit: editView(e.id) };
+      if (v.status !== "ready") {
+        result.note = "Videoul inca se importa. Editul e creat; ruleaza render sau schedule_post dupa wait_for.";
+        return result;
+      }
+      if (a.captions !== false && v.hasAudio && !transcripts.getTranscript(videoId)) result.note = "Transcrierea nu e gata inca: randarile pornite acum ies fara subtitrari. Pentru subtitrari, foloseste wait_for cu requireTranscript inainte de render.";
+      const target = a.pageIds ?? "all";
+      if (a.caption && a.schedule && target !== "master") {
+        result.post = posts.createPost(toPostInput({ editId: e.id, pageIds: target, caption: a.caption, hashtags: a.hashtags, schedule: a.schedule }));
+      } else {
+        result.renders = renders.enqueueRenders(e.id, target === "master" ? null : target);
+      }
+      return result;
+    },
+  );
+
+  return server;
+}

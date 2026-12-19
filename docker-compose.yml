@@ -1,0 +1,40 @@
+# Pornire pe server:  cp deploy/env.server.example .env  (completeaza), apoi  docker compose up -d --build
+# Datele (baza SQLite, videouri, randari, modelul Whisper) stau in volumul "appmaxing-data".
+services:
+  web:
+    build: .
+    image: appmaxing:latest
+    command: web
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3000:3000" # in spatele lui Caddy (HTTPS); vezi docs/DEPLOY.md
+    volumes:
+      - appmaxing-data:/data
+
+  worker:
+    build: .
+    image: appmaxing:latest
+    command: worker
+    restart: unless-stopped
+    env_file: .env
+    depends_on: [web]
+    volumes:
+      - appmaxing-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    profiles: ["https"]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - APPMAXING_DOMAIN=${APPMAXING_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  appmaxing-data:
+  caddy-data:

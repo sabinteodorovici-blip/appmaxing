@@ -13,9 +13,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "setup": "bash scripts/setup-mac.sh"
+    "setup": "bash scripts/setup-mac.sh",
+    "mcp": "tsx mcp/index.ts",
+    "mcp:inspect": "npx @modelcontextprotocol/inspector tsx mcp/index.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@next/env": "16.5.3",
     "better-sqlite3": "^13.2.0",
     "clsx": "^2.1.1",
