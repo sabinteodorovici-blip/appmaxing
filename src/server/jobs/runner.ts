@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { handleIngest } from "./handlers/ingest";
 import { handleTranscribe } from "./handlers/transcribe";
 import { handleRender } from "./handlers/render";
+import { handlePublish } from "./handlers/publish";
 import type { JobContext } from "./handlers/types";
 import type { JobType } from "@/lib/types";
 
@@ -11,6 +12,7 @@ const handlers: Record<JobType, (ctx: JobContext) => Promise<void>> = {
   ingest: handleIngest,
   transcribe: handleTranscribe,
   render: handleRender,
+  publish: handlePublish,
 };
 
 /** Un job "running" fara semn de viata de atata timp e considerat abandonat (worker oprit brusc). */
@@ -83,7 +85,7 @@ export async function workLoop(opts: {
       t.run().catch((e) => log(`[worker] ${t.name}: ${(e as Error).message}`));
     }
     if (running.size < opts.concurrency) {
-      const types: JobType[] = transcribing > 0 ? ["ingest", "render"] : ["ingest", "transcribe", "render"];
+      const types: JobType[] = transcribing > 0 ? ["publish", "ingest", "render"] : ["publish", "ingest", "transcribe", "render"];
       let job: Job | null = null;
       try {
         job = await claimNext(types);

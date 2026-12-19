@@ -7,7 +7,7 @@ import { completeDirectUpload, prepareDirectUpload } from "@/server/services/vid
  * Browserul face apoi PUT pe `url` cu fisierul, si la final PATCH aici.
  */
 export async function POST(req: Request) {
-  return handle(async () => ok(prepareDirectUpload(await body(req))));
+  return handle(async () => ok(await prepareDirectUpload(await body(req))));
 }
 
 /** PATCH { id, key, filename, sha256, productId?, source?, tags? } -> { video, duplicate } */

@@ -5,22 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797661140126,
+      "when": 1797661836690,
       "tag": "0000_init",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797661151347,
+      "when": 1797661837202,
       "tag": "0001_rls",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797661775292,
-      "tag": "0002_workers",
       "breakpoints": true
     }
   ]

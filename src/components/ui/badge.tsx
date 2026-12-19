@@ -27,6 +27,12 @@ export function StatusBadge({ status }: { status: string }) {
     canceled: ["warn", "Anulat"],
     importing: ["violet", "Se importa"],
     ready: ["ok", "Pregatit"],
+    draft: ["neutral", "Draft"],
+    scheduled: ["volt", "Programat"],
+    publishing: ["violet", "Se publica"],
+    published: ["ok", "Publicat"],
+    failed: ["danger", "Esuat"],
+    partial: ["warn", "Partial"],
   };
   const [tone, label] = map[status] ?? ["neutral", status];
   return <Badge tone={tone}>{label}</Badge>;

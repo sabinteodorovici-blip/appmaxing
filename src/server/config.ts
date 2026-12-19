@@ -41,7 +41,30 @@ export const config = {
   whisperThreads: Number(process.env.WHISPER_THREADS ?? 8),
   videoEncoder: process.env.VIDEO_ENCODER ?? "libx264",
   workerConcurrency: Number(process.env.WORKER_CONCURRENCY ?? 2),
+  appUrl: (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
 };
+
+/** Setari Meta (Facebook + Instagram). Citite la fiecare apel ca sa mearga si in teste. */
+export function metaConfig() {
+  const version = process.env.META_GRAPH_VERSION ?? "v26.0";
+  return {
+    appId: process.env.META_APP_ID ?? "",
+    appSecret: process.env.META_APP_SECRET ?? "",
+    loginConfigId: process.env.META_LOGIN_CONFIG_ID ?? "",
+    version,
+    graphUrl: (process.env.META_GRAPH_URL ?? "https://graph.facebook.com").replace(/\/$/, ""),
+    ruploadUrl: (process.env.META_RUPLOAD_URL ?? "https://rupload.facebook.com").replace(/\/$/, ""),
+    dialogUrl: (process.env.META_DIALOG_URL ?? "https://www.facebook.com").replace(/\/$/, ""),
+    redirectUri: `${(process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "")}/api/meta/callback`,
+    pollMs: Number(process.env.META_POLL_MS ?? 5000),
+    processTimeoutMs: Number(process.env.META_PROCESS_TIMEOUT_MS ?? 15 * 60_000),
+  };
+}
+
+export function metaConfigured() {
+  const c = metaConfig();
+  return Boolean(c.appId && c.appSecret);
+}
 
 export const storageDirs = {
   originals: path.join(config.storageDir, "originals"),

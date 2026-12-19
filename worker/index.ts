@@ -6,6 +6,8 @@ import { pruneFinished } from "@/server/jobs/queue";
 import { expireOldRenderFiles } from "@/server/services/renders";
 import { pruneCache } from "@/server/cache";
 import { beat } from "@/server/jobs/heartbeat";
+import { schedulerTick } from "@/server/scheduler/tick";
+import { publisherMode } from "@/server/publish";
 
 const ac = new AbortController();
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
@@ -25,11 +27,13 @@ async function main() {
     `[worker] AppMaxing worker pornit, ${config.workerConcurrency} joburi simultan, encoder ${config.videoEncoder}, ` +
       `storage ${config.storageDriver}${config.storageDriver === "s3" ? ` (${config.s3.bucket})` : ""}`,
   );
+  console.log(`[worker] scheduler pornit, publicare: ${(await publisherMode()) === "live" ? "LIVE" : "mock (nimic nu iese din aplicatie)"}`);
   await workLoop({
     concurrency: config.workerConcurrency,
     stopSignal: ac.signal,
     periodic: [
       { name: "heartbeat", everyMs: 30_000, run: () => beat(startedAt) },
+      { name: "scheduler", everyMs: 15_000, run: () => schedulerTick(Date.now(), console.log) },
       { name: "prune-jobs", everyMs: 6 * 3600_000, run: () => pruneFinished() },
       { name: "expire-renders", everyMs: 6 * 3600_000, run: () => expireOldRenderFiles(config.renderRetentionDays) },
       { name: "prune-cache", everyMs: 6 * 3600_000, run: async () => pruneCache(config.cacheRetentionDays) },

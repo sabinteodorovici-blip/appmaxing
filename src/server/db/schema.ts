@@ -67,6 +67,22 @@ export const templates = pgTable("templates", {
   updatedAt: ms("updated_at").notNull().$defaultFn(now),
 });
 
+/** Un cont Facebook conectat prin OAuth (al tau sau al unui membru din familie, ca tester). */
+export const metaAccounts = pgTable("meta_accounts", {
+  id: text("id").primaryKey(),
+  fbUserId: text("fb_user_id").notNull().unique(),
+  name: text("name").notNull(),
+  label: text("label"),
+  userTokenEnc: text("user_token_enc").notNull(),
+  tokenExpiresAt: ms("token_expires_at"), // ms; null = nu expira
+  scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+  status: text("status").notNull().default("ok"), // ok | invalid
+  lastError: text("last_error"),
+  lastSyncAt: ms("last_sync_at"),
+  createdAt: ms("created_at").notNull().$defaultFn(now),
+  updatedAt: ms("updated_at").notNull().$defaultFn(now),
+});
+
 export const pages = pgTable("pages", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -77,6 +93,21 @@ export const pages = pgTable("pages", {
   hookPool: jsonb("hook_pool").$type<string[]>().notNull().default([]),
   allowMirror: boolean("allow_mirror").notNull().default(false),
   active: boolean("active").notNull().default(true),
+  // Reguli de programare (anti-spam) per Pagina
+  postsPerDay: integer("posts_per_day").notNull().default(3),
+  minGapMinutes: integer("min_gap_minutes").notNull().default(150),
+  activeFrom: integer("active_from").notNull().default(480), // minute din zi, ora locala a Paginii
+  activeTo: integer("active_to").notNull().default(1320),
+  timezone: text("timezone").notNull().default("Europe/Bucharest"),
+  hashtags: jsonb("hashtags").$type<string[]>().notNull().default([]),
+  // Conectare Meta: id-ul Paginii FB sau al contului IG Business, token-ul Paginii (criptat)
+  externalId: text("external_id"),
+  metaAccountId: text("meta_account_id").references(() => metaAccounts.id, { onDelete: "set null" }),
+  accessTokenEnc: text("access_token_enc"),
+  avatarUrl: text("avatar_url"),
+  linkedPageId: text("linked_page_id"), // pentru IG: Pagina FB de care e legat contul
+  tokenStatus: text("token_status").notNull().default("none"), // none | ok | invalid | no_permission | missing
+  connectedAt: ms("connected_at"),
   createdAt: ms("created_at").notNull().$defaultFn(now),
 });
 
@@ -148,6 +179,59 @@ export const jobs = pgTable(
   },
   (t) => [index("jobs_status_idx").on(t.status, t.priority, t.createdAt)],
 );
+
+export const posts = pgTable(
+  "posts",
+  {
+    id: text("id").primaryKey(),
+    editId: text("edit_id").references(() => edits.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    caption: text("caption").notNull().default(""), // accepta spintax {a|b} si {{page}}
+    hashtags: jsonb("hashtags").$type<string[]>().notNull().default([]),
+    firstComment: text("first_comment"),
+    status: text("status").notNull().default("scheduled"), // draft | scheduled | done | partial | failed | canceled
+    seed: text("seed").notNull(),
+    createdAt: ms("created_at").notNull().$defaultFn(now),
+    updatedAt: ms("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("posts_created_idx").on(t.createdAt)],
+);
+
+export const postTargets = pgTable(
+  "post_targets",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    renderId: text("render_id").references(() => renders.id, { onDelete: "set null" }),
+    caption: text("caption").notNull().default(""),
+    scheduledAt: ms("scheduled_at"), // null = draft
+    status: text("status").notNull().default("scheduled"), // draft | scheduled | publishing | published | failed | canceled
+    attempts: integer("attempts").notNull().default(0),
+    publisher: text("publisher"),
+    externalId: text("external_id"),
+    externalUrl: text("external_url"),
+    error: text("error"),
+    startedAt: ms("started_at"),
+    publishedAt: ms("published_at"),
+    createdAt: ms("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [
+    index("targets_due_idx").on(t.status, t.scheduledAt),
+    index("targets_page_idx").on(t.pageId, t.scheduledAt),
+    index("targets_post_idx").on(t.postId),
+  ],
+);
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<unknown>().notNull(),
+  updatedAt: ms("updated_at").notNull().$defaultFn(now),
+});
 
 /** Semn de viata de la fiecare worker (Mac-ul tau sau un server), ca site-ul sa arate daca e pornit. */
 export const workers = pgTable("workers", {

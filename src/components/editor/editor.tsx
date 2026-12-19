@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Loader2, Rocket, Save, Sparkles, Undo2 } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, Loader2, Rocket, Save, Sparkles, Undo2 } from "lucide-react";
 import { mergeSpec, type EditOverrides, type HookItem, type TemplateSpec } from "@/lib/template-schema";
 import type { VariantParams } from "@/lib/variant";
 import type { Word } from "@/lib/types";
@@ -10,7 +10,7 @@ import { Preview, type PreviewHandle } from "./preview";
 import { HooksPanel } from "./hooks-panel";
 import { CaptionStylePanel, CropPanel, ExportPanel, HookStylePanel, LogoPanel, VariationPanel, type PatchFn } from "./style-panels";
 import { RenderList, useRenders } from "./renders-panel";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, Select } from "@/components/ui/form";
 import { Badge } from "@/components/ui/badge";
@@ -152,6 +152,9 @@ export function Editor(props: {
             title={props.pages.length === 0 ? "Adauga mai intai Pagini" : undefined}>
             <Sparkles className="h-4 w-4" /> Genereaza pentru {props.pages.length} Pagini
           </Button>
+          <LinkButton href={`/composer?editId=${edit.id}`} variant="violet" title="Programeaza pe Pagini (randarile lipsa se fac automat)">
+            <CalendarClock className="h-4 w-4" /> Programeaza
+          </LinkButton>
         </div>
       </div>
 
