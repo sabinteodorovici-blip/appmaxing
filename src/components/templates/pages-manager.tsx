@@ -8,12 +8,14 @@ import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
 import { PlatformBadge } from "@/components/ui/badge";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
+import { TokenBadge } from "@/components/meta/connections";
 
 type Page = {
   id: string; name: string; platform: string; handle: string | null; defaultTemplateId: string | null;
   hookPool: string[]; allowMirror: boolean; active: boolean; variantSalt: string;
+  externalId?: string | null; avatarUrl?: string | null; tokenStatus?: string;
 };
-type Draft = Omit<Page, "id" | "variantSalt"> & { hookText: string };
+type Draft = Pick<Page, "name" | "platform" | "handle" | "defaultTemplateId" | "hookPool" | "allowMirror" | "active"> & { hookText: string };
 
 const empty: Draft = { name: "", platform: "facebook", handle: "", defaultTemplateId: null, hookPool: [], allowMirror: false, active: true, hookText: "" };
 
@@ -100,7 +102,7 @@ export function PagesManager({ pages, templates }: { pages: Page[]; templates: A
         {pages.map((p) =>
           editing === p.id ? (
             <Card key={p.id} className="p-5 lg:col-span-2">
-              <PageForm initial={{ ...p, hookText: p.hookPool.join("\n") }} templates={templates} onCancel={() => setEditing(null)}
+              <PageForm initial={{ name: p.name, platform: p.platform, handle: p.handle, defaultTemplateId: p.defaultTemplateId, hookPool: p.hookPool, allowMirror: p.allowMirror, active: p.active, hookText: p.hookPool.join("\n") }} templates={templates} onCancel={() => setEditing(null)}
                 onSave={async (d) => {
                   await api(`/api/pages/${p.id}`, { method: "PATCH", json: toPayload(d) });
                   setEditing(null);
@@ -109,14 +111,18 @@ export function PagesManager({ pages, templates }: { pages: Page[]; templates: A
             </Card>
           ) : (
             <Card key={p.id} className={`flex items-start justify-between gap-3 p-4 ${p.active ? "" : "opacity-50"}`}>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-start gap-3">
+                {p.avatarUrl && <img src={p.avatarUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />}
+                <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{p.name}</span>
                   <PlatformBadge platform={p.platform} />
+                  {(p.platform === "facebook" || p.platform === "instagram") && <TokenBadge status={p.tokenStatus ?? "none"} />}
                 </div>
                 <div className="mt-1 text-xs text-subtle">
                   {p.handle || "fara handle"} · {p.hookPool.length} hook-uri in pool · seed {p.variantSalt}
                   {p.defaultTemplateId && ` · ${templates.find((t) => t.id === p.defaultTemplateId)?.name ?? ""}`}
+                </div>
                 </div>
               </div>
               <div className="flex shrink-0 gap-1">

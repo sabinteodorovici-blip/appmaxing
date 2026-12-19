@@ -1,0 +1,299 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "appmaxing-meta-"));
+process.env.APPMAXING_DB = path.join(tmp, "test.db");
+process.env.APPMAXING_STORAGE = path.join(tmp, "storage");
+process.env.APPMAXING_DATA_DIR = tmp;
+process.env.META_APP_ID = "app123";
+process.env.META_APP_SECRET = "secret456";
+process.env.META_GRAPH_VERSION = "v26.0";
+process.env.META_POLL_MS = "5";
+process.env.APP_URL = "http://localhost:3000";
+process.env.APPMAXING_SECRET = "test-secret-0123456789abcdef";
+
+/** Graph API simulat: suficient cat sa treaca prin toti pasii reali (OAuth, paginare, rupload, polling). */
+type Call = { method: string; path: string; query: URLSearchParams; form: URLSearchParams; headers: http.IncomingHttpHeaders; bytes: number };
+const calls: Call[] = [];
+const state = { fbStatusPolls: 0, igPolls: 0, ruploadFailOnce: true, finishError: null as null | { code: number; message: string; status: number } };
+
+const PAGES = [
+  { id: "P1", name: "Gadgets Daily", access_token: "page-token-1", tasks: ["CREATE_CONTENT", "MANAGE"], picture: { data: { url: "https://x/p1.jpg" } },
+    instagram_business_account: { id: "IG1", username: "gadgetsdaily", profile_picture_url: "https://x/ig1.jpg" } },
+  { id: "P2", name: "Home Finds", access_token: "page-token-2", tasks: ["CREATE_CONTENT"] },
+  { id: "P3", name: "Read Only Page", access_token: "page-token-3", tasks: ["ANALYZE"] },
+];
+let visiblePages = PAGES;
+
+function send(res: http.ServerResponse, status: number, data: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(data));
+}
+
+const server = http.createServer((req, res) => {
+  const chunks: Buffer[] = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const u = new URL(req.url!, "http://x");
+    const raw = Buffer.concat(chunks);
+    const isForm = (req.headers["content-type"] ?? "").includes("x-www-form-urlencoded");
+    const form = new URLSearchParams(isForm ? raw.toString() : "");
+    calls.push({ method: req.method!, path: u.pathname, query: u.searchParams, form, headers: req.headers, bytes: raw.length });
+    const auth = (req.headers.authorization ?? "").replace(/^OAuth /, "");
+    const p = u.pathname.replace(/^\/v26\.0\//, "");
+    const q = u.searchParams;
+
+    if (auth === "bad-token") return send(res, 400, { error: { message: "Error validating access token: Session has expired", code: 190, error_subcode: 463 } });
+    if (auth === "limited-token") return send(res, 400, { error: { message: "Application request limit reached", code: 4 } });
+
+    // OAuth
+    if (p === "oauth/access_token") {
+      if (q.get("code")) {
+        if (q.get("redirect_uri") !== "http://localhost:3000/api/meta/callback") return send(res, 400, { error: { message: "redirect_uri mismatch", code: 100 } });
+        return send(res, 200, { access_token: "short-user-token", token_type: "bearer" });
+      }
+      if (q.get("grant_type") === "fb_exchange_token") return send(res, 200, { access_token: `long-${q.get("fb_exchange_token")}`, expires_in: 5184000 });
+    }
+    if (p === "debug_token") return send(res, 200, { data: { is_valid: true, expires_at: Math.floor(Date.now() / 1000) + 86400 * 50, scopes: ["pages_show_list"] } });
+    if (p === "me" && req.method === "GET") return send(res, 200, { id: "U1", name: "Sabin T" });
+    if (p === "me/permissions") return send(res, 200, { data: [{ permission: "pages_show_list", status: "granted" }, { permission: "pages_manage_posts", status: "granted" }, { permission: "instagram_content_publish", status: "declined" }] });
+    if (p === "me/accounts") {
+      // doua pagini de rezultate, ca sa testam paginarea
+      if (q.get("after") === "c2") return send(res, 200, { data: visiblePages.slice(2) });
+      return send(res, 200, { data: visiblePages.slice(0, 2), paging: visiblePages.length > 2 ? { next: `http://127.0.0.1:${port()}/v26.0/me/accounts?after=c2` } : {} });
+    }
+
+    // Facebook Reels
+    if (p === "P1/video_reels" && form.get("upload_phase") === "start") return send(res, 200, { video_id: "VID1", upload_url: "https://rupload.facebook.com/video-upload/v26.0/VID1" });
+    if (p === "P1/video_reels" && form.get("upload_phase") === "finish") {
+      if (state.finishError) return send(res, state.finishError.status, { error: state.finishError });
+      return send(res, 200, { success: true });
+    }
+    if (u.pathname === "/video-upload/v26.0/VID1") {
+      if (state.ruploadFailOnce) {
+        state.ruploadFailOnce = false;
+        return send(res, 500, { debug_info: { type: "PartialRequestError" } });
+      }
+      return send(res, 200, { success: true });
+    }
+    if (p === "VID1" && q.get("fields") === "status") {
+      state.fbStatusPolls++;
+      const done = state.fbStatusPolls > 2;
+      return send(res, 200, { id: "VID1", status: { video_status: done ? "ready" : "processing", uploading_phase: { status: "complete", bytes_transfered: 0 }, processing_phase: { status: done ? "complete" : "in_progress" }, publishing_phase: { status: done ? "complete" : "not_started" } } });
+    }
+    if (p === "VID1" && q.get("fields") === "permalink_url") return send(res, 200, { permalink_url: "/reel/VID1" });
+    if (p === "VID1/comments") return send(res, 200, { id: "C1" });
+
+    // Instagram
+    if (p === "IG1/content_publishing_limit") return send(res, 200, { data: [{ quota_usage: 3, config: { quota_total: 100, quota_duration: 86400 } }] });
+    if (p === "IG1/media") return send(res, 200, { id: "CONT1", uri: "https://rupload.facebook.com/ig-api-upload/v26.0/CONT1" });
+    if (u.pathname === "/ig-api-upload/v26.0/CONT1") return send(res, 200, { success: true, message: "Upload successful." });
+    if (p === "CONT1") {
+      state.igPolls++;
+      return send(res, 200, { id: "CONT1", status_code: state.igPolls > 1 ? "FINISHED" : "IN_PROGRESS" });
+    }
+    if (p === "IG1/media_publish") return send(res, 200, { id: "MEDIA1" });
+    if (p === "MEDIA1") return send(res, 200, { permalink: "https://www.instagram.com/reel/abc/" });
+    if (p === "MEDIA1/comments") return send(res, 200, { id: "IGC1" });
+
+    send(res, 404, { error: { message: `Necunoscut: ${req.method} ${u.pathname}`, code: 100 } });
+  });
+});
+const port = () => (server.address() as AddressInfo).port;
+
+beforeAll(async () => {
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  process.env.META_GRAPH_URL = `http://127.0.0.1:${port()}`;
+  process.env.META_RUPLOAD_URL = `http://127.0.0.1:${port()}`;
+  process.env.META_DIALOG_URL = "https://www.facebook.com";
+});
+afterAll(() => server.close());
+
+describe("Meta: conectare si publicare", async () => {
+  const { encrypt, decrypt } = await import("@/server/meta/crypto");
+  const accounts = await import("@/server/meta/accounts");
+  const { createPage, getPage, listPages, publicPage } = await import("@/server/services/pages");
+  const { publishToMeta, metaPublisher } = await import("@/server/meta/publisher");
+  const { PublishError } = await import("@/server/publish/types");
+  const { getDb, schema } = await import("@/server/db/client");
+  const { eq } = await import("drizzle-orm");
+
+  const video = path.join(tmp, "reel.mp4");
+  fs.writeFileSync(video, Buffer.alloc(256 * 1024, 7));
+  const req = (pageId: string, extra: Partial<Parameters<typeof publishToMeta>[0]> = {}) => ({
+    targetId: "t1", postId: "p1", page: getPage(pageId)!, videoFile: video, thumbFile: null,
+    caption: "Best gadget #fyp", firstComment: "Link in bio", title: "", signal: new AbortController().signal, ...extra,
+  });
+  const byExt = (platform: string, ext: string) => listPages().find((p) => p.platform === platform && p.externalId === ext)!;
+
+  it("cripteaza token-urile si detecteaza modificarea", () => {
+    const enc = encrypt("EAAB-secret");
+    expect(enc).not.toContain("EAAB");
+    expect(decrypt(enc)).toBe("EAAB-secret");
+    const parts = enc.split(":");
+    parts[3] = Buffer.from("altceva").toString("base64");
+    expect(() => decrypt(parts.join(":"))).toThrow(/decriptat/);
+  });
+
+  it("construieste URL-ul de login cu permisiunile si redirect-ul corect", () => {
+    const u = new URL(accounts.loginUrl("st4te"));
+    expect(u.origin + u.pathname).toBe("https://www.facebook.com/v26.0/dialog/oauth");
+    expect(u.searchParams.get("client_id")).toBe("app123");
+    expect(u.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/meta/callback");
+    expect(u.searchParams.get("state")).toBe("st4te");
+    expect(u.searchParams.get("scope")).toContain("instagram_content_publish");
+    expect(u.searchParams.get("scope")).toContain("pages_manage_posts");
+  });
+
+  it("callback-ul OAuth schimba codul, salveaza contul si importa Paginile + IG", async () => {
+    createPage({ name: "gadgets daily", platform: "facebook", hookPool: ["Hook manual"] }); // adaugata manual inainte
+    const { GET } = await import("@/app/api/meta/callback/route");
+    const { NextRequest } = await import("next/server");
+    const bad = await GET(new NextRequest("http://localhost:3000/api/meta/callback?code=abc&state=altul", { headers: { cookie: "meta_oauth_state=st4te" } }));
+    expect(bad.headers.get("location")).toContain("error=");
+
+    const res = await GET(new NextRequest("http://localhost:3000/api/meta/callback?code=abc&state=st4te", { headers: { cookie: "meta_oauth_state=st4te; meta_oauth_label=Eu" } }));
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.pathname).toBe("/connections");
+    expect(loc.searchParams.get("ok")).toBe("Sabin T");
+    expect(loc.searchParams.get("fb")).toBe("3");
+    expect(loc.searchParams.get("ig")).toBe("1");
+    expect(loc.searchParams.get("linked")).toBe("1");
+
+    const [acc] = await accounts.listAccounts();
+    expect(acc.name).toBe("Sabin T");
+    expect(acc.label).toBe("Eu");
+    expect(acc.facebookPages).toBe(3);
+    expect(acc.instagramAccounts).toBe(1);
+    expect(acc.missingScopes).toContain("instagram_content_publish");
+    expect(acc.tokenExpiresAt).toBeGreaterThan(Date.now() + 50 * 86400_000);
+    expect(JSON.stringify(acc)).not.toContain("long-short-user-token");
+    const raw = getDb().select().from(schema.metaAccounts).get()!;
+    expect(decrypt(raw.userTokenEnc)).toBe("long-short-user-token");
+
+    const p1 = byExt("facebook", "P1");
+    expect(p1.name).toBe("gadgets daily"); // pastreaza Pagina manuala, cu hook-urile ei
+    expect(p1.hookPool).toEqual(["Hook manual"]);
+    expect(p1.tokenStatus).toBe("ok");
+    expect(decrypt(p1.accessTokenEnc!)).toBe("page-token-1");
+    const ig = byExt("instagram", "IG1");
+    expect(ig.name).toBe("@gadgetsdaily");
+    expect(ig.linkedPageId).toBe(p1.id);
+    expect(decrypt(ig.accessTokenEnc!)).toBe("page-token-1");
+    expect(byExt("facebook", "P3").tokenStatus).toBe("no_permission");
+    expect(listPages().filter((p) => p.platform === "facebook")).toHaveLength(3);
+
+    // token-ul nu iese prin API
+    const api = await import("@/app/api/pages/route");
+    const body = await (await api.GET()).text();
+    expect(body).not.toContain("accessTokenEnc");
+    expect(body).not.toContain("v1:");
+    expect(publicPage(p1).connected).toBe(true);
+  });
+
+  it("resincronizarea nu dubleaza si marcheaza Paginile pierdute", async () => {
+    const [acc] = await accounts.listAccounts();
+    await accounts.syncAccount(acc.id);
+    expect(listPages()).toHaveLength(4);
+    visiblePages = PAGES.filter((p) => p.id !== "P2");
+    const r = await accounts.syncAccount(acc.id);
+    expect(r.lost).toBe(1);
+    expect(byExt("facebook", "P2").tokenStatus).toBe("missing");
+    expect(metaPublisher.canPublish(byExt("facebook", "P2"))).toBe(false);
+    visiblePages = PAGES;
+    await accounts.syncAccount(acc.id);
+    expect(byExt("facebook", "P2").tokenStatus).toBe("ok");
+    const chk = await accounts.checkAccount(acc.id);
+    expect(chk.ok).toBe(true);
+  });
+
+  it("publica un Reel pe Pagina Facebook (cu reluare upload si comentariu)", async () => {
+    const p1 = byExt("facebook", "P1");
+    expect(metaPublisher.canPublish(p1)).toBe(true);
+    const r = await publishToMeta(req(p1.id));
+    expect(r).toEqual({ externalId: "VID1", url: "https://www.facebook.com/reel/VID1" });
+    const uploads = calls.filter((c) => c.path === "/video-upload/v26.0/VID1");
+    expect(uploads).toHaveLength(2); // prima a picat, a doua a reluat
+    expect(uploads[1].headers.authorization).toBe("OAuth page-token-1");
+    expect(uploads[1].headers.file_size).toBe(String(256 * 1024));
+    expect(uploads[1].headers.offset).toBe("0");
+    expect(uploads[1].bytes).toBe(256 * 1024);
+    const finish = calls.find((c) => c.path === "/v26.0/P1/video_reels" && c.form.get("upload_phase") === "finish")!;
+    expect(finish.form.get("video_state")).toBe("PUBLISHED");
+    expect(finish.form.get("description")).toBe("Best gadget #fyp");
+    expect(finish.form.get("video_id")).toBe("VID1");
+    expect(calls.find((c) => c.path === "/v26.0/VID1/comments")!.form.get("message")).toBe("Link in bio");
+  });
+
+  it("poate trimite ciorna pe Facebook (pentru teste)", async () => {
+    state.fbStatusPolls = 10;
+    const { draft } = { draft: true };
+    await publishToMeta(req(byExt("facebook", "P1").id, { firstComment: null }), { draft });
+    const finishes = calls.filter((c) => c.path === "/v26.0/P1/video_reels" && c.form.get("upload_phase") === "finish");
+    expect(finishes.at(-1)!.form.get("video_state")).toBe("DRAFT");
+  });
+
+  it("publica un Reel pe Instagram din fisier local (upload resumable)", async () => {
+    const ig = byExt("instagram", "IG1");
+    const r = await publishToMeta(req(ig.id));
+    expect(r).toEqual({ externalId: "MEDIA1", url: "https://www.instagram.com/reel/abc/" });
+    const create = calls.find((c) => c.path === "/v26.0/IG1/media")!;
+    expect(create.form.get("media_type")).toBe("REELS");
+    expect(create.form.get("upload_type")).toBe("resumable");
+    expect(create.form.get("caption")).toBe("Best gadget #fyp");
+    const up = calls.find((c) => c.path === "/ig-api-upload/v26.0/CONT1")!;
+    expect(up.headers.authorization).toBe("OAuth page-token-1");
+    expect(up.bytes).toBe(256 * 1024);
+    expect(calls.find((c) => c.path === "/v26.0/IG1/media_publish")!.form.get("creation_id")).toBe("CONT1");
+    expect(calls.some((c) => c.path === "/v26.0/MEDIA1/comments")).toBe(true);
+  });
+
+  it("clasifica erorile pentru scheduler", async () => {
+    const p2 = byExt("facebook", "P2");
+    // token expirat -> nu reincerca, Pagina marcata
+    getDb().update(schema.pages).set({ accessTokenEnc: encrypt("bad-token") }).where(eq(schema.pages.id, p2.id)).run();
+    const e1 = await publishToMeta(req(p2.id)).catch((e) => e);
+    expect(e1).toBeInstanceOf(PublishError);
+    expect(e1.retryable).toBe(false);
+    expect(e1.message).toMatch(/Reconecteaza/);
+    expect(getPage(p2.id)!.tokenStatus).toBe("invalid");
+
+    // limita de apeluri -> reincearca mai tarziu
+    getDb().update(schema.pages).set({ accessTokenEnc: encrypt("limited-token"), tokenStatus: "ok" }).where(eq(schema.pages.id, p2.id)).run();
+    const e2 = await publishToMeta(req(p2.id)).catch((e) => e);
+    expect(e2.retryable).toBe(true);
+    expect(e2.retryAfterMs).toBeGreaterThan(0);
+
+    // Pagina fara drept de postare -> eroare clara, fara apel la Meta
+    const n = calls.length;
+    const e3 = await publishToMeta(req(byExt("facebook", "P3").id)).catch((e) => e);
+    expect(e3.retryable).toBe(false);
+    expect(calls.length).toBe(n);
+
+    // eroare 500 la finish: postarea poate exista, nu reincercam automat
+    state.finishError = { code: 2, message: "Service temporarily unavailable", status: 500 };
+    state.fbStatusPolls = 10;
+    const e4 = await publishToMeta(req(byExt("facebook", "P1").id)).catch((e) => e);
+    expect(e4.retryable).toBe(false);
+    expect(e4.message).toMatch(/dublez/);
+    state.finishError = null;
+
+    // fisier lipsa
+    const e5 = await publishToMeta(req(byExt("facebook", "P1").id, { videoFile: path.join(tmp, "nu-exista.mp4") })).catch((e) => e);
+    expect(e5.message).toMatch(/lipseste/);
+  });
+
+  it("deconectarea pastreaza Paginile, fara token", async () => {
+    const [acc] = await accounts.listAccounts();
+    await accounts.deleteAccount(acc.id);
+    expect(await accounts.listAccounts()).toHaveLength(0);
+    const p1 = byExt("facebook", "P1");
+    expect(p1.accessTokenEnc).toBeNull();
+    expect(p1.tokenStatus).toBe("none");
+    expect(metaPublisher.canPublish(p1)).toBe(false);
+  });
+});

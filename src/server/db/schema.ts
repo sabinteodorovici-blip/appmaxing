@@ -65,6 +65,22 @@ export const templates = sqliteTable("templates", {
   updatedAt: integer("updated_at").notNull().$defaultFn(now),
 });
 
+/** Un cont Facebook conectat prin OAuth (al tau sau al unui membru din familie, ca tester). */
+export const metaAccounts = sqliteTable("meta_accounts", {
+  id: text("id").primaryKey(),
+  fbUserId: text("fb_user_id").notNull().unique(),
+  name: text("name").notNull(),
+  label: text("label"),
+  userTokenEnc: text("user_token_enc").notNull(),
+  tokenExpiresAt: integer("token_expires_at"), // ms; null = nu expira
+  scopes: text("scopes", { mode: "json" }).$type<string[]>().notNull().default([]),
+  status: text("status").notNull().default("ok"), // ok | invalid
+  lastError: text("last_error"),
+  lastSyncAt: integer("last_sync_at"),
+  createdAt: integer("created_at").notNull().$defaultFn(now),
+  updatedAt: integer("updated_at").notNull().$defaultFn(now),
+});
+
 export const pages = sqliteTable("pages", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -75,6 +91,14 @@ export const pages = sqliteTable("pages", {
   hookPool: text("hook_pool", { mode: "json" }).$type<string[]>().notNull().default([]),
   allowMirror: integer("allow_mirror", { mode: "boolean" }).notNull().default(false),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
+  // Conectare Meta: id-ul Paginii FB sau al contului IG Business, token-ul Paginii (criptat)
+  externalId: text("external_id"),
+  metaAccountId: text("meta_account_id").references(() => metaAccounts.id, { onDelete: "set null" }),
+  accessTokenEnc: text("access_token_enc"),
+  avatarUrl: text("avatar_url"),
+  linkedPageId: text("linked_page_id"), // pentru IG: Pagina FB de care e legat contul
+  tokenStatus: text("token_status").notNull().default("none"), // none | ok | invalid | no_permission | missing
+  connectedAt: integer("connected_at"),
   createdAt: integer("created_at").notNull().$defaultFn(now),
 });
 
