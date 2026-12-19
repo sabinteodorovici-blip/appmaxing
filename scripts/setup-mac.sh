@@ -44,6 +44,13 @@ if [ ! -f .env.local ]; then
   sed -i '' "s|^WHISPER_BIN=.*|WHISPER_BIN=$WHISPER_BIN|" .env.local
 fi
 
+# Cheia cu care se cripteaza token-urile Meta. Se genereaza o singura data; nu o schimba dupa ce conectezi conturi.
+if ! grep -q "^APPMAXING_SECRET=." .env.local; then
+  say "Generez cheia de criptare pentru token-uri"
+  sed -i '' '/^APPMAXING_SECRET=/d' .env.local
+  echo "APPMAXING_SECRET=$(openssl rand -hex 32)" >> .env.local
+fi
+
 say "Instalez dependintele"
 pnpm install
 

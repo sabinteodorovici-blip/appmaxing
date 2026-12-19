@@ -6,6 +6,8 @@ import { RulesCard } from "@/components/posts/rules-card";
 import { listPosts, queueStats } from "@/server/services/posts";
 import { getSchedulerRules } from "@/server/services/settings";
 import { publisherMode } from "@/server/publish";
+import { listPages } from "@/server/services/pages";
+import { isMetaConnected } from "@/server/meta/publisher";
 
 export const metadata = { title: "Postari" };
 
@@ -18,6 +20,7 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
   const { highlight } = await searchParams;
   const stats = queueStats();
   const s = stats.byStatus;
+  const pages = listPages(true);
   return (
     <>
       <PageHeader title="Postari" subtitle="Coada de publicare pe Pagini: programate, publicate, esuate."
@@ -36,7 +39,7 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <PostsList initial={listPosts({ limit: 200 })} highlight={highlight} />
         <div className="xl:sticky xl:top-20 xl:self-start">
-          <RulesCard initial={getSchedulerRules()} mode={publisherMode()} />
+          <RulesCard initial={getSchedulerRules()} mode={publisherMode()} connected={pages.filter(isMetaConnected).length} total={pages.length} />
         </div>
       </div>
     </>

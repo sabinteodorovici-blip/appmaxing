@@ -141,4 +141,23 @@ describe("composer + scheduler + publicare mock", async () => {
     const p = posts.createPost({ videoId: "vid_2", pageIds: pageIds.slice(0, 2), caption: "hi" });
     expect(p.edit?.videoId).toBe("vid_2");
   });
+
+  it("mod live: Pagina neconectata esueaza fara reincercari; Pagina conectata merge la Meta", async () => {
+    const { setPublisherMode } = await import("@/server/services/settings");
+    const { resolvePublisher, publisherMode } = await import("@/server/publish");
+    setPublisherMode("live");
+    expect(publisherMode()).toBe("live");
+    const t = db.select().from(schema.postTargets).where(eq(schema.postTargets.status, "scheduled")).get()!;
+    posts.publishTargetNow(t.id);
+    expect(schedulerTick().dispatched).toBe(t.id);
+    await drainPublish();
+    const after = db.select().from(schema.postTargets).where(eq(schema.postTargets.id, t.id)).get()!;
+    expect(after.status).toBe("failed");
+    expect(after.error).toMatch(/nu e conectata/);
+    db.update(schema.pages).set({ externalId: "123", accessTokenEnc: "x", tokenStatus: "ok" }).where(eq(schema.pages.id, pageIds[0])).run();
+    const page = db.select().from(schema.pages).where(eq(schema.pages.id, pageIds[0])).get()!;
+    expect(resolvePublisher(page).id).toBe("meta");
+    setPublisherMode("mock");
+    expect(resolvePublisher(page).id).toBe("mock");
+  });
 });

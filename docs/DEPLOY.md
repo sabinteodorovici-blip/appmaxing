@@ -23,7 +23,7 @@ curl -fsSL https://get.docker.com | sh
 git clone https://github.com/sabinteodorovici-blip/appmaxing.git /opt/appmaxing
 cd /opt/appmaxing
 cp deploy/env.server.example .env
-nano .env    # completeaza APPMAXING_PASSWORD, MCP_TOKEN (openssl rand -hex 32), APPMAXING_DOMAIN, APPMAXING_PUBLIC_URL
+nano .env    # completeaza APPMAXING_PASSWORD, MCP_TOKEN (openssl rand -hex 32), APPMAXING_DOMAIN, APP_URL, cheile Meta, APPMAXING_SECRET
 docker compose --profile https up -d --build
 ```
 

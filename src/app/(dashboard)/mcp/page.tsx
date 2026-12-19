@@ -25,7 +25,7 @@ export default function McpPage() {
   const script = path.join(config.root, "scripts", "mcp-stdio.sh");
   const desktop = JSON.stringify({ mcpServers: { appmaxing: { command: script } } }, null, 2);
   const httpOn = !!process.env.MCP_TOKEN;
-  const base = process.env.APPMAXING_PUBLIC_URL ?? "https://domeniul-tau";
+  const base = process.env.APP_URL ?? "https://domeniul-tau";
   return (
     <>
       <PageHeader title="Server MCP" subtitle="Claude urca videourile (ex. din Higgsfield), pune hook-uri si subtitrari, genereaza variante si programeaza postari." />

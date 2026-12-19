@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, CalendarDays, Clapperboard, Film, Home, LayoutTemplate, ListChecks, Package, PenSquare, Rocket, Users } from "lucide-react";
+import { Bot, CalendarDays, Clapperboard, Film, Home, LayoutTemplate, Link2, ListChecks, Package, PenSquare, Rocket, Users } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
@@ -16,10 +16,11 @@ const NAV = [
   { href: "/composer", label: "Composer", icon: PenSquare },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/posts", label: "Postari", icon: ListChecks },
+  { href: "/connections", label: "Conectari Meta", icon: Link2 },
   { href: "/mcp", label: "Server MCP", icon: Bot },
 ];
 
-const SOON = ["Conectari Meta"];
+const SOON: string[] = [];
 
 export function Sidebar() {
   const path = usePathname();
@@ -41,7 +42,7 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <div className="mt-8 px-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">In curand</div>
+      {SOON.length > 0 && <div className="mt-8 px-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">In curand</div>}
       <div className="mt-2 flex flex-col gap-0.5">
         {SOON.map((s) => (
           <div key={s} className="flex items-center justify-between rounded-lg px-3 py-1.5 text-[13px] text-subtle">

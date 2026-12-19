@@ -14,7 +14,7 @@ async function handler(req: Request) {
 
   const server = createAppMaxingMcp({
     allowLocalPaths: false,
-    publicUrl: process.env.APPMAXING_PUBLIC_URL ?? new URL(req.url).origin,
+    publicUrl: process.env.APP_URL ?? new URL(req.url).origin,
   });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);

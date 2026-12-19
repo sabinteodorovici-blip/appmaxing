@@ -39,3 +39,13 @@ export function updateSchedulerRules(input: z.input<typeof schedulerRulesInput>)
   write("scheduler", next);
   return next;
 }
+
+/** Modul de publicare ales din interfata (null = se foloseste PUBLISHER_MODE din .env.local). */
+export function getPublisherModeSetting(): "mock" | "live" | null {
+  const v = read<string>("publisherMode");
+  return v === "live" || v === "mock" ? v : null;
+}
+
+export function setPublisherMode(mode: "mock" | "live") {
+  write("publisherMode", z.enum(["mock", "live"]).parse(mode));
+}

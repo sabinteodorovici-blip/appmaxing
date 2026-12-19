@@ -22,6 +22,13 @@
       "when": 1797660656631,
       "tag": "0002_scheduler",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797661552140,
+      "tag": "0003_meta",
+      "breakpoints": true
     }
   ]
 }
