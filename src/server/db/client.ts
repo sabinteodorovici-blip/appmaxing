@@ -58,9 +58,17 @@ function open(url: string, opts: { max?: number } = {}): { db: DB; close: () => 
   return { db: drizzlePg(client, { schema }) as unknown as DB, close: () => client.end({ timeout: 5 }) };
 }
 
+/**
+ * Conexiunea folosita de site. DB_RUNTIME=direct foloseste DIRECT_DATABASE_URL (session pooler, portul 5432)
+ * in loc de transaction pooler (6543), daca acela da erori.
+ */
+export function runtimeDatabaseUrl() {
+  return process.env.DB_RUNTIME === "direct" ? directDatabaseUrl() : databaseUrl();
+}
+
 export function getDb(): DB {
   if (!g.__appmaxingDb) {
-    const { db, close } = open(databaseUrl());
+    const { db, close } = open(runtimeDatabaseUrl());
     g.__appmaxingDb = db;
     g.__appmaxingDbClose = close;
   }
