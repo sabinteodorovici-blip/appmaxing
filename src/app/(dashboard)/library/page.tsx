@@ -16,8 +16,7 @@ export const metadata = { title: "Biblioteca" };
 export default async function LibraryPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const filter: VideoFilter = { q: sp.q, productId: sp.productId, source: sp.source, tag: sp.tag, status: sp.status as VideoFilter["status"] };
-  const videos = listVideos(filter);
-  const products = listProducts();
+  const [videos, products, tags] = await Promise.all([listVideos(filter), listProducts(), allTags()]);
   const productName = new Map(products.map((p) => [p.id, p.name]));
   const busy = videos.some((v) => v.status === "importing");
 
@@ -28,7 +27,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
       <Uploader products={products} />
       <div className="mt-8 mb-4">
         <Suspense>
-          <LibraryFilters products={products} tags={allTags()} />
+          <LibraryFilters products={products} tags={tags} />
         </Suspense>
       </div>
       {videos.length === 0 ? (

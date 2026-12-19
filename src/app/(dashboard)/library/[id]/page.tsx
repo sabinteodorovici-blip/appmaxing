@@ -19,15 +19,18 @@ import { formatBytes, formatDuration, timeAgo } from "@/lib/utils";
 
 export default async function VideoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const video = getVideo(id);
+  const video = await getVideo(id);
   if (!video) notFound();
-  const products = listProducts();
-  const transcript = getTranscript(id);
-  const tJob = latestJobFor(id, "transcribe");
+  const [products, transcript, tJob, edits, allRenders] = await Promise.all([
+    listProducts(),
+    getTranscript(id),
+    latestJobFor(id, "transcribe"),
+    editsForVideo(id),
+    listRenders({ limit: 500 }),
+  ]);
   const transcribing = tJob && (tJob.status === "queued" || tJob.status === "running");
-  const edits = editsForVideo(id);
   const editIds = new Set(edits.map((e) => e.id));
-  const renders = listRenders({ limit: 500 }).filter((r) => editIds.has(r.render.editId)).slice(0, 12);
+  const renders = allRenders.filter((r) => editIds.has(r.render.editId)).slice(0, 12);
 
   return (
     <>

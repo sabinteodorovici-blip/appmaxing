@@ -13,12 +13,12 @@ export function defaultHooks(): HookItem[] {
   return [{ id: "h1", text: "Wait until you see this", variants: [], startMs: 0, endMs: 3000 }];
 }
 
-export function createEdit(videoId: string, templateId?: string | null) {
-  const v = getVideo(videoId);
+export async function createEdit(videoId: string, templateId?: string | null) {
+  const v = await getVideo(videoId);
   if (!v) throw new Error("Video inexistent");
-  const tpl = templateId ? getTemplate(templateId) : getDefaultTemplate();
+  const tpl = templateId ? await getTemplate(templateId) : await getDefaultTemplate();
   const id = newId("edt");
-  getDb()
+  await getDb()
     .insert(edits)
     .values({
       id,
@@ -27,26 +27,25 @@ export function createEdit(videoId: string, templateId?: string | null) {
       name: v.title,
       hooks: defaultHooks(),
       overrides: {},
-    })
-    .run();
-  return getEdit(id)!;
+    });
+  return (await getEdit(id))!;
 }
 
-export function getEdit(id: string) {
-  return getDb().select().from(edits).where(eq(edits.id, id)).get() ?? null;
+export async function getEdit(id: string) {
+  const [row] = await getDb().select().from(edits).where(eq(edits.id, id)).limit(1);
+  return row ?? null;
 }
 
-export function listEdits() {
+export async function listEdits() {
   return getDb()
     .select({ edit: edits, video: videos })
     .from(edits)
     .innerJoin(videos, eq(edits.videoId, videos.id))
-    .orderBy(desc(edits.updatedAt))
-    .all();
+    .orderBy(desc(edits.updatedAt));
 }
 
-export function editsForVideo(videoId: string) {
-  return getDb().select().from(edits).where(eq(edits.videoId, videoId)).orderBy(desc(edits.updatedAt)).all();
+export async function editsForVideo(videoId: string) {
+  return getDb().select().from(edits).where(eq(edits.videoId, videoId)).orderBy(desc(edits.updatedAt));
 }
 
 export const editUpdateInput = z.object({
@@ -58,22 +57,21 @@ export const editUpdateInput = z.object({
   trimEndMs: z.number().int().min(0).nullable().optional(),
 });
 
-export function updateEdit(id: string, input: z.input<typeof editUpdateInput>) {
+export async function updateEdit(id: string, input: z.input<typeof editUpdateInput>) {
   const data = editUpdateInput.parse(input);
-  getDb()
+  await getDb()
     .update(edits)
     .set({ ...data, updatedAt: Date.now() })
-    .where(eq(edits.id, id))
-    .run();
+    .where(eq(edits.id, id));
   return getEdit(id);
 }
 
-export function deleteEdit(id: string) {
-  getDb().delete(edits).where(eq(edits.id, id)).run();
+export async function deleteEdit(id: string) {
+  await getDb().delete(edits).where(eq(edits.id, id));
 }
 
 /** Spec-ul final al unui edit: template-ul ales (sau cel implicit) + suprascrierile. */
-export function resolveEditSpec(edit: Edit) {
-  const tpl = (edit.templateId && getTemplate(edit.templateId)) || getDefaultTemplate();
+export async function resolveEditSpec(edit: Edit) {
+  const tpl = (edit.templateId && (await getTemplate(edit.templateId))) || (await getDefaultTemplate());
   return mergeSpec(tpl.spec, edit.overrides);
 }

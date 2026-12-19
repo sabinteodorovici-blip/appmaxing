@@ -8,7 +8,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 export async function DELETE(_: Request, { params }: Ctx) {
   return handle(async () => {
-    deletePage((await params).id);
+    await deletePage((await params).id);
     return ok({ ok: true });
   });
 }

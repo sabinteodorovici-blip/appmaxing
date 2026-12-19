@@ -1,22 +1,14 @@
 import fs from "node:fs";
-import path from "node:path";
 import { Readable } from "node:stream";
 import { fromStorageRel } from "@/server/config";
+import * as storage from "@/server/storage";
 
-const TYPES: Record<string, string> = {
-  ".mp4": "video/mp4",
-  ".mov": "video/quicktime",
-  ".m4v": "video/mp4",
-  ".webm": "video/webm",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".wav": "audio/wav",
-  ".json": "application/json",
-};
-
-/** Serveste fisiere din storage/ cu suport Range (necesar pentru derularea video). */
+/**
+ * Serveste fisierele din storage.
+ * - storage local: direct de pe disc, cu suport Range (necesar pentru derularea video).
+ * - storage in cloud (Supabase / R2): redirect catre un URL semnat, valabil o ora. Browserul
+ *   descarca direct din bucket, deci videoul nu trece prin functiile Vercel.
+ */
 export async function GET(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const rel = (await params).path.map(decodeURIComponent).join("/");
   let file: string;
@@ -25,16 +17,23 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   } catch {
     return new Response("Interzis", { status: 403 });
   }
+  const download = new URL(req.url).searchParams.get("download");
+  const safeName = download ? download.replace(/[^\w.\-]+/g, "_") : undefined;
+
+  if (storage.isRemote()) {
+    const url = await storage.signedGetUrl(rel, { download: safeName, expiresIn: 3600 });
+    // Cache 50 min in browser: thumbnail-urile nu mai cer cate un URL nou la fiecare afisare.
+    return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "private, max-age=3000" } });
+  }
+
   if (!fs.existsSync(file)) return new Response("Nu exista", { status: 404 });
   const stat = fs.statSync(file);
-  const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
-  const download = new URL(req.url).searchParams.get("download");
   const headers: Record<string, string> = {
-    "Content-Type": type,
+    "Content-Type": storage.mimeFor(rel),
     "Accept-Ranges": "bytes",
     "Cache-Control": "no-cache",
   };
-  if (download) headers["Content-Disposition"] = `attachment; filename="${download.replace(/[^\w.\-]+/g, "_")}"`;
+  if (safeName) headers["Content-Disposition"] = `attachment; filename="${safeName}"`;
 
   const range = req.headers.get("range");
   if (range) {

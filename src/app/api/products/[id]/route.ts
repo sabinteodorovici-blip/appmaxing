@@ -5,7 +5,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_: Request, { params }: Ctx) {
   return handle(async () => {
-    const p = getProduct((await params).id);
+    const p = await getProduct((await params).id);
     return p ? ok(p) : err("Produs inexistent", 404);
   });
 }
@@ -14,7 +14,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 export async function DELETE(_: Request, { params }: Ctx) {
   return handle(async () => {
-    deleteProduct((await params).id);
+    await deleteProduct((await params).id);
     return ok({ ok: true });
   });
 }

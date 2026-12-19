@@ -1,9 +1,9 @@
-import path from "node:path";
+import fs from "node:fs";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "../../db/client";
-import { fromStorageRel, storageDirs, toStorageRel } from "../../config";
 import { probe } from "../../media/ffprobe";
 import { extractAudio, makeProxy, makeThumbnail } from "../../media/ingest";
+import * as storage from "../../storage";
 import { enqueue } from "../queue";
 import type { JobContext } from "./types";
 
@@ -12,38 +12,48 @@ const { videos } = schema;
 export async function handleIngest({ job, signal, progress }: JobContext) {
   const db = getDb();
   const id = job.refId!;
-  const v = db.select().from(videos).where(eq(videos.id, id)).get();
+  const [v] = await db.select().from(videos).where(eq(videos.id, id)).limit(1);
   if (!v) return;
-  const input = fromStorageRel(v.originalPath);
   try {
+    const input = await storage.fetchLocal(v.originalPath);
     const info = await probe(input);
-    db.update(videos)
-      .set({ width: info.width, height: info.height, durationMs: info.durationMs, fps: info.fps, hasAudio: info.hasAudio })
-      .where(eq(videos.id, id))
-      .run();
+    await db
+      .update(videos)
+      .set({
+        width: info.width,
+        height: info.height,
+        durationMs: info.durationMs,
+        fps: info.fps,
+        hasAudio: info.hasAudio,
+        sizeBytes: fs.statSync(input).size,
+      })
+      .where(eq(videos.id, id));
     progress(0.05);
 
-    const thumb = path.join(storageDirs.thumbs, `${id}.jpg`);
-    await makeThumbnail(input, thumb, Math.min(1000, info.durationMs / 3));
-    db.update(videos).set({ thumbPath: toStorageRel(thumb) }).where(eq(videos.id, id)).run();
+    const thumbRel = `thumbs/${id}.jpg`;
+    await makeThumbnail(input, storage.writablePath(thumbRel), Math.min(1000, info.durationMs / 3));
+    await storage.commit(thumbRel);
+    await db.update(videos).set({ thumbPath: thumbRel }).where(eq(videos.id, id));
     progress(0.1);
 
-    const proxy = path.join(storageDirs.proxies, `${id}.mp4`);
-    await makeProxy(input, proxy, { ...info, signal, onProgress: (p) => progress(0.1 + p * 0.8) });
+    const proxyRel = `proxies/${id}.mp4`;
+    await makeProxy(input, storage.writablePath(proxyRel), { ...info, signal, onProgress: (p) => progress(0.1 + p * 0.8) });
+    // Proxy-ul e doar pentru preview in browser; worker-ul nu are nevoie de el local.
+    await storage.commit(proxyRel, { keepLocal: !storage.isRemote() });
 
+    // Audio-ul WAV ramane doar local (e mare si il foloseste doar Whisper), nu se urca in cloud.
     let audioRel: string | null = null;
     if (info.hasAudio) {
-      const wav = path.join(storageDirs.audio, `${id}.wav`);
-      await extractAudio(input, wav, signal);
-      audioRel = toStorageRel(wav);
+      audioRel = `audio/${id}.wav`;
+      await extractAudio(input, storage.writablePath(audioRel), signal);
     }
-    db.update(videos)
-      .set({ proxyPath: toStorageRel(proxy), audioPath: audioRel, status: "ready", error: null })
-      .where(eq(videos.id, id))
-      .run();
-    if (info.hasAudio) enqueue("transcribe", id, {}, 3);
+    await db
+      .update(videos)
+      .set({ proxyPath: proxyRel, audioPath: audioRel, status: "ready", error: null })
+      .where(eq(videos.id, id));
+    if (info.hasAudio) await enqueue("transcribe", id, {}, 3);
   } catch (e) {
-    db.update(videos).set({ status: "error", error: (e as Error).message }).where(eq(videos.id, id)).run();
+    await db.update(videos).set({ status: "error", error: (e as Error).message }).where(eq(videos.id, id));
     throw e;
   }
 }

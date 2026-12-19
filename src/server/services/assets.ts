@@ -1,13 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
 import { desc, eq } from "drizzle-orm";
+import { imageSize } from "image-size";
 import { getDb, schema } from "../db/client";
-import { fromStorageRel, storageDirs, toStorageRel } from "../config";
 import { newId } from "@/lib/utils";
-import { probe } from "../media/ffprobe";
+import * as storage from "../storage";
 
 const { assets } = schema;
 const IMG_EXT = new Set([".png", ".webp", ".jpg", ".jpeg"]);
+
+function readDimensions(file: string): { width: number | null; height: number | null } {
+  try {
+    // Fara ffprobe, ca sa mearga si pe Vercel (unde nu exista ffmpeg).
+    const d = imageSize(new Uint8Array(fs.readFileSync(file)));
+    return { width: d.width ?? null, height: d.height ?? null };
+  } catch {
+    return { width: null, height: null };
+  }
+}
 
 export async function importLogo(tmpPath: string, filename: string) {
   const ext = path.extname(filename).toLowerCase();
@@ -16,35 +26,27 @@ export async function importLogo(tmpPath: string, filename: string) {
     throw new Error("Logo-ul trebuie sa fie PNG (cu transparenta), WEBP sau JPG");
   }
   const id = newId("ast");
-  const dest = path.join(storageDirs.logos, `${id}${ext}`);
-  fs.renameSync(tmpPath, dest);
-  let width: number | null = null;
-  let height: number | null = null;
-  try {
-    const p = await probe(dest);
-    width = p.width;
-    height = p.height;
-  } catch {
-    /* imaginea ramane fara dimensiuni */
-  }
-  getDb()
+  const { width, height } = readDimensions(tmpPath);
+  const rel = `assets/logos/${id}${ext}`;
+  await storage.putFile(rel, tmpPath);
+  await getDb()
     .insert(assets)
-    .values({ id, kind: "logo", name: path.basename(filename, ext), path: toStorageRel(dest), width, height })
-    .run();
-  return getAsset(id)!;
+    .values({ id, kind: "logo", name: path.basename(filename, ext), path: rel, width, height });
+  return (await getAsset(id))!;
 }
 
-export function listAssets(kind = "logo") {
-  return getDb().select().from(assets).where(eq(assets.kind, kind)).orderBy(desc(assets.createdAt)).all();
+export async function listAssets(kind = "logo") {
+  return getDb().select().from(assets).where(eq(assets.kind, kind)).orderBy(desc(assets.createdAt));
 }
 
-export function getAsset(id: string) {
-  return getDb().select().from(assets).where(eq(assets.id, id)).get() ?? null;
+export async function getAsset(id: string) {
+  const [row] = await getDb().select().from(assets).where(eq(assets.id, id)).limit(1);
+  return row ?? null;
 }
 
-export function deleteAsset(id: string) {
-  const a = getAsset(id);
+export async function deleteAsset(id: string) {
+  const a = await getAsset(id);
   if (!a) return;
-  fs.rmSync(fromStorageRel(a.path), { force: true });
-  getDb().delete(assets).where(eq(assets.id, id)).run();
+  await storage.remove(a.path);
+  await getDb().delete(assets).where(eq(assets.id, id));
 }

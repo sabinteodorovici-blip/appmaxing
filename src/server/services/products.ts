@@ -13,9 +13,8 @@ export const productInput = z.object({
   notes: z.string().max(2000).nullish(),
 });
 
-export function listProducts() {
-  const db = getDb();
-  return db
+export async function listProducts() {
+  return getDb()
     .select({
       id: products.id,
       name: products.name,
@@ -24,30 +23,30 @@ export function listProducts() {
       image: products.image,
       notes: products.notes,
       createdAt: products.createdAt,
-      videoCount: sql<number>`(select count(*) from videos v where v.product_id = "products"."id")`,
+      videoCount: sql<number>`(select count(*)::int from videos v where v.product_id = "products"."id")`,
     })
     .from(products)
-    .orderBy(desc(products.createdAt))
-    .all();
+    .orderBy(desc(products.createdAt));
 }
 
-export function getProduct(id: string) {
-  return getDb().select().from(products).where(eq(products.id, id)).get() ?? null;
+export async function getProduct(id: string) {
+  const [row] = await getDb().select().from(products).where(eq(products.id, id)).limit(1);
+  return row ?? null;
 }
 
-export function createProduct(input: z.infer<typeof productInput>) {
+export async function createProduct(input: z.infer<typeof productInput>) {
   const data = productInput.parse(input);
   const id = newId("prd");
-  getDb().insert(products).values({ id, ...data }).run();
-  return getProduct(id)!;
+  await getDb().insert(products).values({ id, ...data });
+  return (await getProduct(id))!;
 }
 
-export function updateProduct(id: string, input: Partial<z.infer<typeof productInput>>) {
+export async function updateProduct(id: string, input: Partial<z.infer<typeof productInput>>) {
   const data = productInput.partial().parse(input);
-  getDb().update(products).set(data).where(eq(products.id, id)).run();
+  if (Object.keys(data).length) await getDb().update(products).set(data).where(eq(products.id, id));
   return getProduct(id);
 }
 
-export function deleteProduct(id: string) {
-  getDb().delete(products).where(eq(products.id, id)).run();
+export async function deleteProduct(id: string) {
+  await getDb().delete(products).where(eq(products.id, id));
 }

@@ -8,18 +8,21 @@ import { fileUrl } from "@/server/config";
 
 export default async function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const t = getTemplate(id);
+  const t = await getTemplate(id);
   if (!t) notFound();
-  const samples = listVideos()
+  const videos = (await listVideos())
     .filter((v) => v.status === "ready" && v.proxyPath)
     .sort((a, b) => Number(b.hasTranscript) - Number(a.hasTranscript))
-    .slice(0, 20)
-    .map((v) => ({
+    .slice(0, 20);
+  const samples = await Promise.all(
+    videos.map(async (v) => ({
       id: v.id, title: v.title, width: v.width ?? 1080, height: v.height ?? 1920, durationMs: v.durationMs ?? 0,
-      proxyUrl: fileUrl(v.proxyPath), thumbUrl: fileUrl(v.thumbPath), words: effectiveWords(v.id),
-    }));
+      proxyUrl: fileUrl(v.proxyPath), thumbUrl: fileUrl(v.thumbPath), words: await effectiveWords(v.id),
+    })),
+  );
+  const logos = await listAssets("logo");
   return (
     <TemplateEditor template={{ id: t.id, name: t.name, spec: t.spec, isDefault: t.isDefault }} samples={samples}
-      logos={listAssets("logo").map((a) => ({ id: a.id, name: a.name, url: fileUrl(a.path)! }))} />
+      logos={logos.map((a) => ({ id: a.id, name: a.name, url: fileUrl(a.path)! }))} />
   );
 }

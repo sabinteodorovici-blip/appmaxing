@@ -10,12 +10,14 @@ import { listProducts } from "@/server/services/products";
 import { fileUrl } from "@/server/config";
 import { formatDuration, timeAgo } from "@/lib/utils";
 
-export default function HomePage() {
-  const videos = listVideos();
-  const renders = listRenders({ limit: 8 });
-  const stats = renderStats();
-  const pages = listPages();
-  const products = listProducts();
+export default async function HomePage() {
+  const [videos, renders, stats, pages, products] = await Promise.all([
+    listVideos(),
+    listRenders({ limit: 8 }),
+    renderStats(),
+    listPages(),
+    listProducts(),
+  ]);
 
   return (
     <>

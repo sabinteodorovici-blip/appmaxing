@@ -9,9 +9,9 @@ import { fileUrl } from "@/server/config";
 
 export const metadata = { title: "Template-uri" };
 
-export default function TemplatesPage() {
-  const templates = listTemplates();
-  const sample = listVideos().find((v) => v.thumbPath);
+export default async function TemplatesPage() {
+  const [templates, videos] = await Promise.all([listTemplates(), listVideos()]);
+  const sample = videos.find((v) => v.thumbPath);
   return (
     <>
       <PageHeader title="Template-uri" subtitle="Aspectul reutilizabil: hook, subtitrari, logo, crop, variatie si export." action={<NewTemplateButton />} />

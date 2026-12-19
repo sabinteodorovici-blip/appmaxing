@@ -12,21 +12,28 @@ export const metadata = { title: "Editor" };
 
 export default async function EditorPage({ params }: { params: Promise<{ editId: string }> }) {
   const { editId } = await params;
-  const edit = getEdit(editId);
+  const edit = await getEdit(editId);
   if (!edit) notFound();
-  const video = getVideo(edit.videoId);
+  const video = await getVideo(edit.videoId);
   if (!video) notFound();
+  const [transcript, words, templates, logos, pages] = await Promise.all([
+    getTranscript(video.id),
+    effectiveWords(video.id),
+    listTemplates(),
+    listAssets("logo"),
+    listPages(true),
+  ]);
   return (
     <Editor
       edit={{ id: edit.id, name: edit.name, templateId: edit.templateId, overrides: edit.overrides, hooks: edit.hooks, trimStartMs: edit.trimStartMs, trimEndMs: edit.trimEndMs }}
       video={{
         id: video.id, title: video.title, width: video.width ?? 1080, height: video.height ?? 1920, durationMs: video.durationMs ?? 0,
-        proxyUrl: fileUrl(video.proxyPath), thumbUrl: fileUrl(video.thumbPath), hasTranscript: !!getTranscript(video.id),
+        proxyUrl: fileUrl(video.proxyPath), thumbUrl: fileUrl(video.thumbPath), hasTranscript: !!transcript,
       }}
-      words={effectiveWords(video.id)}
-      templates={listTemplates().map((t) => ({ id: t.id, name: t.name, spec: t.spec, isDefault: t.isDefault }))}
-      logos={listAssets("logo").map((a) => ({ id: a.id, name: a.name, url: fileUrl(a.path)! }))}
-      pages={listPages(true).map((p) => ({ id: p.id, name: p.name, platform: p.platform }))}
+      words={words}
+      templates={templates.map((t) => ({ id: t.id, name: t.name, spec: t.spec, isDefault: t.isDefault }))}
+      logos={logos.map((a) => ({ id: a.id, name: a.name, url: fileUrl(a.path)! }))}
+      pages={pages.map((p) => ({ id: p.id, name: p.name, platform: p.platform }))}
     />
   );
 }

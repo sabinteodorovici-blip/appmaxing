@@ -1,7 +1,11 @@
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 
 const root = process.env.APPMAXING_ROOT ?? process.cwd();
+/** Pe Vercel doar /tmp se poate scrie. */
+const onVercel = !!process.env.VERCEL;
+const storageDriver = (process.env.STORAGE_DRIVER ?? (process.env.S3_BUCKET ? "s3" : "local")) as "local" | "s3";
 
 function abs(p: string) {
   return path.isAbsolute(p) ? p : path.join(root, p);
@@ -9,9 +13,25 @@ function abs(p: string) {
 
 export const config = {
   root,
-  dataDir: abs(process.env.APPMAXING_DATA_DIR ?? "data"),
-  dbFile: abs(process.env.APPMAXING_DB ?? "data/appmaxing.db"),
-  storageDir: abs(process.env.APPMAXING_STORAGE ?? "storage"),
+  /**
+   * Cu STORAGE_DRIVER=local: aici stau fisierele.
+   * Cu STORAGE_DRIVER=s3 (Supabase Storage / Cloudflare R2): aici e doar cache-ul local al worker-ului.
+   */
+  storageDir: abs(process.env.APPMAXING_STORAGE ?? (onVercel ? path.join(os.tmpdir(), "appmaxing") : "storage")),
+  storageDriver,
+  onVercel,
+  s3: {
+    bucket: process.env.S3_BUCKET ?? "appmaxing",
+    endpoint: process.env.S3_ENDPOINT,
+    region: process.env.S3_REGION ?? "auto",
+    accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "",
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "",
+    forcePathStyle: (process.env.S3_FORCE_PATH_STYLE ?? "true") !== "false",
+  },
+  /** Cat timp pastram fisierele finale in cloud (0 = pentru totdeauna). Planul gratuit Supabase are 1 GB. */
+  renderRetentionDays: Number(process.env.RENDER_RETENTION_DAYS ?? 0),
+  /** Fisierele temporare (wav, .ass, upload-uri) se sterg din cache dupa N zile pe worker. */
+  cacheRetentionDays: Number(process.env.CACHE_RETENTION_DAYS ?? 7),
   fontsDir: abs(process.env.APPMAXING_FONTS ?? "public/fonts"),
   ffmpeg: process.env.FFMPEG_PATH ?? "ffmpeg",
   ffprobe: process.env.FFPROBE_PATH ?? "ffprobe",
@@ -36,7 +56,6 @@ export const storageDirs = {
 };
 
 export function ensureDirs() {
-  fs.mkdirSync(config.dataDir, { recursive: true });
   for (const d of Object.values(storageDirs)) fs.mkdirSync(d, { recursive: true });
 }
 

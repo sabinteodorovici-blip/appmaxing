@@ -35,43 +35,52 @@ export const STARTER_TEMPLATES: Array<{ name: string; spec: unknown; isDefault?:
   },
 ];
 
-export function seedTemplates() {
+let seeded = false;
+
+export async function seedTemplates() {
+  if (seeded) return;
   const db = getDb();
-  if (db.select({ id: templates.id }).from(templates).limit(1).get()) return;
-  for (const t of STARTER_TEMPLATES) {
-    db.insert(templates)
-      .values({ id: newId("tpl"), name: t.name, spec: templateSpecSchema.parse(t.spec), isDefault: !!t.isDefault })
-      .run();
+  const [any] = await db.select({ id: templates.id }).from(templates).limit(1);
+  if (!any) {
+    for (const t of STARTER_TEMPLATES) {
+      await db
+        .insert(templates)
+        .values({ id: newId("tpl"), name: t.name, spec: templateSpecSchema.parse(t.spec), isDefault: !!t.isDefault });
+    }
   }
+  seeded = true;
 }
 
-export function listTemplates() {
-  seedTemplates();
-  return getDb().select().from(templates).orderBy(asc(templates.createdAt)).all();
+export async function listTemplates() {
+  await seedTemplates();
+  return getDb().select().from(templates).orderBy(asc(templates.createdAt));
 }
 
-export function getTemplate(id: string) {
-  return getDb().select().from(templates).where(eq(templates.id, id)).get() ?? null;
+export async function getTemplate(id: string) {
+  const [row] = await getDb().select().from(templates).where(eq(templates.id, id)).limit(1);
+  return row ?? null;
 }
 
-export function getDefaultTemplate() {
-  seedTemplates();
-  const db = getDb();
-  return (
-    db.select().from(templates).where(eq(templates.isDefault, true)).get() ??
-    db.select().from(templates).orderBy(asc(templates.createdAt)).get()!
-  );
+async function firstTemplate() {
+  const [row] = await getDb().select().from(templates).orderBy(asc(templates.createdAt)).limit(1);
+  return row ?? null;
 }
 
-export function createTemplate(name: string, spec: unknown) {
+export async function getDefaultTemplate() {
+  await seedTemplates();
+  const [def] = await getDb().select().from(templates).where(eq(templates.isDefault, true)).limit(1);
+  return def ?? (await firstTemplate())!;
+}
+
+export async function createTemplate(name: string, spec: unknown) {
   const id = newId("tpl");
-  getDb().insert(templates).values({ id, name, spec: templateSpecSchema.parse(spec) }).run();
-  return getTemplate(id)!;
+  await getDb().insert(templates).values({ id, name, spec: templateSpecSchema.parse(spec) });
+  return (await getTemplate(id))!;
 }
 
-export function updateTemplate(id: string, data: { name?: string; spec?: unknown; isDefault?: boolean }) {
+export async function updateTemplate(id: string, data: { name?: string; spec?: unknown; isDefault?: boolean }) {
   const db = getDb();
-  const cur = getTemplate(id);
+  const cur = await getTemplate(id);
   if (!cur) return null;
   const patch: Partial<Template> = { updatedAt: Date.now() };
   if (data.name) patch.name = data.name;
@@ -80,25 +89,25 @@ export function updateTemplate(id: string, data: { name?: string; spec?: unknown
     patch.version = cur.version + 1;
   }
   if (data.isDefault) {
-    db.update(templates).set({ isDefault: false }).run();
+    await db.update(templates).set({ isDefault: false }).where(eq(templates.isDefault, true));
     patch.isDefault = true;
   }
-  db.update(templates).set(patch).where(eq(templates.id, id)).run();
+  await db.update(templates).set(patch).where(eq(templates.id, id));
   return getTemplate(id);
 }
 
-export function duplicateTemplate(id: string) {
-  const t = getTemplate(id);
+export async function duplicateTemplate(id: string) {
+  const t = await getTemplate(id);
   if (!t) return null;
   return createTemplate(`${t.name} (copie)`, t.spec);
 }
 
-export function deleteTemplate(id: string) {
+export async function deleteTemplate(id: string) {
   const db = getDb();
-  const t = getTemplate(id);
-  db.delete(templates).where(eq(templates.id, id)).run();
+  const t = await getTemplate(id);
+  await db.delete(templates).where(eq(templates.id, id));
   if (t?.isDefault) {
-    const first = db.select().from(templates).orderBy(asc(templates.createdAt)).get();
-    if (first) db.update(templates).set({ isDefault: true }).where(eq(templates.id, first.id)).run();
+    const first = await firstTemplate();
+    if (first) await db.update(templates).set({ isDefault: true }).where(eq(templates.id, first.id));
   }
 }

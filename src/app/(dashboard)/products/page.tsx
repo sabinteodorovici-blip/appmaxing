@@ -6,8 +6,8 @@ import { listProducts } from "@/server/services/products";
 
 export const metadata = { title: "Produse" };
 
-export default function ProductsPage() {
-  const products = listProducts();
+export default async function ProductsPage() {
+  const products = await listProducts();
   return (
     <>
       <PageHeader title="Produse" subtitle="Produsele din magazin. Fiecare video poate fi legat de un produs." />

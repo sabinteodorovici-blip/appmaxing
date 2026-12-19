@@ -11,9 +11,9 @@ import { formatDuration } from "@/lib/utils";
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const product = getProduct(id);
+  const product = await getProduct(id);
   if (!product) notFound();
-  const videos = listVideos({ productId: id });
+  const [videos, products] = await Promise.all([listVideos({ productId: id }), listProducts()]);
   return (
     <>
       <Link href="/products" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg"><ArrowLeft className="h-4 w-4" /> Produse</Link>
@@ -26,7 +26,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         <Card>
           <CardHeader title={`Videouri (${videos.length})`} />
           <div className="p-5">
-            <Uploader products={listProducts()} defaultProductId={id} />
+            <Uploader products={products} defaultProductId={id} />
             <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4">
               {videos.map((v) => (
                 <Link key={v.id} href={`/library/${v.id}`} className="group">

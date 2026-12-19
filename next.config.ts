@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Aplicatie locala cu date dinamice din SQLite: folosim modelul clasic de randare.
+  // Date dinamice din Postgres: folosim modelul clasic de randare.
   cacheComponents: false,
-  serverExternalPackages: ["better-sqlite3"],
+  serverExternalPackages: ["@electric-sql/pglite"],
   turbopack: {
     rules: {
       "*.css": {
