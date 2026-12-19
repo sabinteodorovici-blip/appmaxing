@@ -16,6 +16,7 @@
     "setup": "bash scripts/setup-mac.sh",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:import-sqlite": "tsx scripts/import-sqlite.ts",
+    "storage:to-r2": "tsx scripts/storage-to-r2.ts",
     "vercel-build": "tsx scripts/db-migrate.ts && next build",
     "mcp": "tsx mcp/index.ts",
     "mcp:inspect": "npx @modelcontextprotocol/inspector tsx mcp/index.ts"
