@@ -125,7 +125,7 @@ nevoie de server public ca sa publici.
    **Create app** > tip **Business**, legat de Business Portfolio-ul tau.
 3. **Use cases.** Adauga **Manage everything on your Page** si **Manage messaging & content on Instagram**
    (varianta "API setup with Facebook login"). La fiecare, apasa **Customize** si adauga permisiunile:
-   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`,
+   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`,
    `business_management`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`.
 4. **Facebook Login for Business > Settings.** La **Valid OAuth Redirect URIs** pune exact:
    `http://localhost:3000/api/meta/callback` (pe server: `https://domeniul-tau/api/meta/callback`).

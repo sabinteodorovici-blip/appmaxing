@@ -10,12 +10,12 @@ import { currentUid, ownedBy } from "../scope";
 const { metaAccounts, pages } = schema;
 export type MetaAccount = typeof metaAccounts.$inferSelect;
 
+// pages_manage_engagement scos: in v26 trage dupa el pages_read_user_content (invalid) si login-ul Meta crapa cu "Sorry, something went wrong".
 /** Permisiunile cerute la login. Toate trebuie adaugate si in app-ul Meta (Use cases). */
 export const META_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",
-  "pages_manage_engagement",
   "business_management",
   "instagram_basic",
   "instagram_content_publish",
