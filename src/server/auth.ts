@@ -10,8 +10,9 @@
 export const SESSION_COOKIE = "am_session";
 export const SESSION_DAYS = 30;
 
+/** Fara spatii/enter la capete: copy-paste in Vercel le adauga des. */
 function password() {
-  return process.env.APP_PASSWORD || process.env.APPMAXING_PASSWORD || "";
+  return (process.env.APP_PASSWORD || process.env.APPMAXING_PASSWORD || "").trim();
 }
 
 export function authEnabled() {
@@ -57,7 +58,7 @@ export async function verifySessionValue(value: string | undefined | null) {
 
 export function checkPassword(input: string) {
   const pw = password();
-  return !!pw && safeEqual(input, pw);
+  return !!pw && safeEqual(input.trim(), pw);
 }
 
 /** Bearer <token> in header (sau ?token= pentru clientii MCP care nu pot pune header). */
