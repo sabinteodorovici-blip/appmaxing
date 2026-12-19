@@ -55,11 +55,13 @@ schimba seed-ul (variante noi pentru acea Pagina). Intervalele se seteaza in tab
 ## Structura
 
 ```
-src/app/(dashboard)/   ecranele: Acasa, Biblioteca, Produse, Editor, Template-uri, Pagini, Randari
+src/app/(dashboard)/   ecranele: Acasa, Biblioteca, Produse, Editor, Template-uri, Pagini, Randari, Composer, Calendar, Postari
 src/app/api/           API REST (folosit de interfata si, mai tarziu, de serverul MCP)
 src/server/services/   logica: videos, transcripts, edits, templates, pages, renders, assets
 src/server/media/      ffprobe, ffmpeg, whisper, generare .ass, filter_complex (graph.ts)
-src/server/jobs/       coada in SQLite + handler-ele ingest / transcribe / render
+src/server/jobs/       coada in SQLite + handler-ele ingest / transcribe / render / publish
+src/server/scheduler/  bucla care trimite postarile la publicare
+src/server/publish/    interfata de publicare + mock (Meta se adauga aici)
 src/lib/               cod comun client + server: schema template (Zod), variante, crop, subtitrari
 worker/                procesul care ruleaza joburile
 public/fonts/          fonturile folosite si in preview, si in randare (licenta OFL)
@@ -76,6 +78,47 @@ data/  storage/  models/   create la rulare, nu intra in git
 | `WHISPER_LANGUAGE` | `en` | limba videourilor |
 | `WHISPER_THREADS` | `8` | fire pentru Whisper |
 | `APPMAXING_DB`, `APPMAXING_STORAGE` | `data/appmaxing.db`, `storage` | unde stau datele |
+
+## Composer, calendar si scheduler
+
+Dupa ce ai un edit, apesi **Programeaza** in editor (sau mergi in **Composer**):
+
+1. alegi videoul (editul) si Paginile;
+2. scrii caption-ul cu spintax: `{This gadget|This tiny tool} {is insane|went viral}`, plus
+   `{{page}}` pentru numele Paginii. Fiecare Pagina primeste alta combinatie si alta ordine /
+   alt subset de hashtag-uri (cele din postare + cele ale Paginii);
+3. alegi **Esalonat automat** (de la o ora), **Ore manuale** sau **Draft**. In dreapta vezi
+   exact ce va pleca, unde si cand; ce vezi in previzualizare e ce se salveaza.
+
+Randarile lipsa (sau mai vechi decat ultima modificare a editului) se pun automat in coada;
+postarea asteapta randarea ei.
+
+**Reguli anti-spam** (planificatorul din `src/lib/schedule.ts`):
+
+- per Pagina: maxim N postari pe zi, pauza minima intre postari, ore active, in fusul orar
+  al publicului (se seteaza in **Pagini**);
+- aceeasi postare pleaca pe Pagini in ordine aleatoare, la intervale aleatoare intre
+  esalonarea min si max (implicit 12-40 min);
+- pauza globala intre oricare doua publicari (implicit 6 min) si o singura publicare odata;
+- orele nu sunt niciodata rotunde (minute si secunde aleatoare);
+- daca aplicatia a fost oprita si s-au ratat programari (peste 30 min), nu le publica pe toate
+  deodata: le reesaloneaza de acum, respectand regulile;
+- erorile temporare se reincearca automat (5, 15, 45, 120 min).
+
+**Calendar**: saptamana / luna, filtru pe Pagina, drag & drop in alta zi, click pentru detalii
+(muta, urmatorul loc liber, publica acum, anuleaza, reincearca, caption per Pagina).
+**Postari**: coada completa si regulile globale.
+
+**Publicarea** trece prin interfata din `src/server/publish/types.ts`. Implicit
+`PUBLISHER_MODE=mock`: nimic nu iese din aplicatie, fiecare "publicare" se scrie in
+`storage/mock-published.jsonl`. Modulul Meta se inregistreaza in `src/server/publish/index.ts`
+si se activeaza cu `PUBLISHER_MODE=live`. Scheduler-ul ruleaza in worker (`pnpm dev` /
+`pnpm start`); `POST /api/scheduler/tick` ruleaza un pas manual.
+
+API folosit de interfata si de serverul MCP: `src/server/services/posts.ts`
+(`createPost`, `previewPost`, `suggestSlots`, `listPosts`, `getPost`, `updatePost`,
+`schedulePost`, `cancelPost`, `rescheduleTarget`, `cancelTarget`, `retryTarget`,
+`publishTargetNow`).
 
 ## Teste
 

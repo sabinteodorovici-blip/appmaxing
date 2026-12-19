@@ -8,14 +8,20 @@ import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
 import { PlatformBadge } from "@/components/ui/badge";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
+import { COMMON_TIMEZONES, formatMinute, parseMinute } from "@/lib/timezone";
+import { parseTags } from "@/lib/caption-variant";
 
 type Page = {
   id: string; name: string; platform: string; handle: string | null; defaultTemplateId: string | null;
   hookPool: string[]; allowMirror: boolean; active: boolean; variantSalt: string;
+  postsPerDay: number; minGapMinutes: number; activeFrom: number; activeTo: number; timezone: string; hashtags: string[];
 };
-type Draft = Omit<Page, "id" | "variantSalt"> & { hookText: string };
+type Draft = Omit<Page, "id" | "variantSalt"> & { hookText: string; tagText: string };
 
-const empty: Draft = { name: "", platform: "facebook", handle: "", defaultTemplateId: null, hookPool: [], allowMirror: false, active: true, hookText: "" };
+const empty: Draft = {
+  name: "", platform: "facebook", handle: "", defaultTemplateId: null, hookPool: [], allowMirror: false, active: true, hookText: "",
+  postsPerDay: 3, minGapMinutes: 150, activeFrom: 480, activeTo: 1320, timezone: "Europe/Bucharest", hashtags: [], tagText: "",
+};
 
 function PageForm({ initial, templates, onSave, onCancel }: {
   initial: Draft; templates: Array<{ id: string; name: string }>; onSave: (d: Draft) => Promise<void>; onCancel?: () => void;
@@ -45,6 +51,23 @@ function PageForm({ initial, templates, onSave, onCancel }: {
       <Field label="Pool de hook-uri" hint="unul pe linie, optional" className="sm:col-span-2">
         <Textarea rows={3} value={d.hookText} onChange={(e) => setD({ ...d, hookText: e.target.value })} placeholder={"I can't believe this costs under $30\nThe gadget everyone is buying right now"} />
       </Field>
+      <div className="rounded-lg border border-border bg-bg-soft/60 p-4 sm:col-span-2">
+        <div className="mb-3 text-[13px] font-medium text-fg/90">Programare anti-spam</div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <Field label="Postari / zi"><Input type="number" min={1} max={50} value={d.postsPerDay} onChange={(e) => setD({ ...d, postsPerDay: Number(e.target.value) })} /></Field>
+          <Field label="Pauza minima" hint="min"><Input type="number" min={5} value={d.minGapMinutes} onChange={(e) => setD({ ...d, minGapMinutes: Number(e.target.value) })} /></Field>
+          <Field label="Activ de la"><Input type="time" value={formatMinute(d.activeFrom)} onChange={(e) => setD({ ...d, activeFrom: parseMinute(e.target.value) ?? d.activeFrom })} /></Field>
+          <Field label="Pana la"><Input type="time" value={formatMinute(d.activeTo === 1440 ? 1439 : d.activeTo)} onChange={(e) => setD({ ...d, activeTo: parseMinute(e.target.value) ?? d.activeTo })} /></Field>
+          <Field label="Fus orar" hint="al publicului">
+            <Select value={d.timezone} onChange={(e) => setD({ ...d, timezone: e.target.value })}>
+              {[...new Set([d.timezone, ...COMMON_TIMEZONES])].map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <Field label="Hashtag-uri ale Paginii" hint="adaugate la fiecare postare, amestecate" className="mt-3">
+          <Input value={d.tagText} onChange={(e) => setD({ ...d, tagText: e.target.value })} placeholder="#gadgets #homefinds" />
+        </Field>
+      </div>
       <div className="flex justify-end gap-2 sm:col-span-2">
         {onCancel && <Button variant="ghost" onClick={onCancel}>Renunta</Button>}
         <Button variant="primary" disabled={!d.name.trim()} onClick={() => onSave(d)}>Salveaza</Button>
@@ -59,7 +82,13 @@ export function PagesManager({ pages, templates }: { pages: Page[]; templates: A
   const [bulk, setBulk] = useState("");
   const router = useRouter();
   const toast = useToast();
-  const toPayload = (d: Draft) => ({ ...d, hookPool: d.hookText.split("\n").map((s) => s.trim()).filter(Boolean), hookText: undefined });
+  const toPayload = (d: Draft) => ({
+    ...d,
+    hookPool: d.hookText.split("\n").map((s) => s.trim()).filter(Boolean),
+    hashtags: parseTags(d.tagText),
+    hookText: undefined,
+    tagText: undefined,
+  });
 
   const addBulk = async () => {
     const names = bulk.split("\n").map((s) => s.trim()).filter(Boolean);
@@ -100,7 +129,7 @@ export function PagesManager({ pages, templates }: { pages: Page[]; templates: A
         {pages.map((p) =>
           editing === p.id ? (
             <Card key={p.id} className="p-5 lg:col-span-2">
-              <PageForm initial={{ ...p, hookText: p.hookPool.join("\n") }} templates={templates} onCancel={() => setEditing(null)}
+              <PageForm initial={{ ...p, hookText: p.hookPool.join("\n"), tagText: p.hashtags.join(" ") }} templates={templates} onCancel={() => setEditing(null)}
                 onSave={async (d) => {
                   await api(`/api/pages/${p.id}`, { method: "PATCH", json: toPayload(d) });
                   setEditing(null);
@@ -116,6 +145,8 @@ export function PagesManager({ pages, templates }: { pages: Page[]; templates: A
                 </div>
                 <div className="mt-1 text-xs text-subtle">
                   {p.handle || "fara handle"} · {p.hookPool.length} hook-uri in pool · seed {p.variantSalt}
+                  <br />
+                  {p.postsPerDay}/zi · pauza {p.minGapMinutes} min · {formatMinute(p.activeFrom)}-{formatMinute(p.activeTo)} {p.timezone}
                   {p.defaultTemplateId && ` · ${templates.find((t) => t.id === p.defaultTemplateId)?.name ?? ""}`}
                 </div>
               </div>
