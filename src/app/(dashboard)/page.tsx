@@ -7,6 +7,7 @@ import { listVideos } from "@/server/services/videos";
 import { listRenders, renderStats } from "@/server/services/renders";
 import { listPages } from "@/server/services/pages";
 import { listProducts } from "@/server/services/products";
+import { queueStats } from "@/server/services/posts";
 import { fileUrl } from "@/server/config";
 import { formatDuration, timeAgo } from "@/lib/utils";
 
@@ -16,6 +17,7 @@ export default async function HomePage() {
   const stats = renderStats();
   const pages = listPages();
   const products = await listProducts();
+  const q = queueStats().byStatus;
 
   return (
     <>
@@ -33,7 +35,7 @@ export default async function HomePage() {
         <Stat label="Videouri in biblioteca" value={videos.length} hint={`${products.length} produse active`} />
         <Stat label="Randari gata" value={stats.done ?? 0} accent hint={`${(stats.queued ?? 0) + (stats.running ?? 0)} in lucru`} />
         <Stat label="Pagini" value={pages.filter((p) => p.active).length} hint={`${pages.length} in total`} />
-        <Stat label="Erori" value={stats.error ?? 0} hint="randari esuate" />
+        <Stat label="Postari programate" value={q.scheduled ?? 0} hint={`${q.published ?? 0} publicate · ${(stats.error ?? 0) + (q.failed ?? 0)} erori`} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">

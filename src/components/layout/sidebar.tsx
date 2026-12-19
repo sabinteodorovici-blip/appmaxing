@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, Clapperboard, Film, Home, LayoutTemplate, Package, Rocket, Users } from "lucide-react";
+import { Bot, CalendarDays, Clapperboard, Film, Home, LayoutTemplate, ListChecks, Package, PenSquare, Rocket, Users } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
@@ -13,10 +13,13 @@ const NAV = [
   { href: "/templates", label: "Template-uri", icon: LayoutTemplate },
   { href: "/pages", label: "Pagini", icon: Users },
   { href: "/renders", label: "Randari", icon: Rocket },
+  { href: "/composer", label: "Composer", icon: PenSquare },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/posts", label: "Postari", icon: ListChecks },
   { href: "/mcp", label: "Server MCP", icon: Bot },
 ];
 
-const SOON = ["Calendar", "Composer", "Conectari Meta"];
+const SOON = ["Conectari Meta"];
 
 export function Sidebar() {
   const path = usePathname();

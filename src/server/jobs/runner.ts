@@ -2,6 +2,7 @@ import { claimNext, fail, finish, isCanceled, recoverStale, setProgress, type Jo
 import { handleIngest } from "./handlers/ingest";
 import { handleTranscribe } from "./handlers/transcribe";
 import { handleRender } from "./handlers/render";
+import { handlePublish } from "./handlers/publish";
 import type { JobContext } from "./handlers/types";
 import type { JobType } from "@/lib/types";
 
@@ -9,6 +10,7 @@ const handlers: Record<JobType, (ctx: JobContext) => Promise<void>> = {
   ingest: handleIngest,
   transcribe: handleTranscribe,
   render: handleRender,
+  publish: handlePublish,
 };
 
 export async function runJob(job: Job, log: (m: string) => void = console.log) {
@@ -46,7 +48,7 @@ export async function workLoop(opts: { concurrency: number; stopSignal?: AbortSi
   let transcribing = 0;
   while (!opts.stopSignal?.aborted) {
     if (running.size < opts.concurrency) {
-      const exclude: JobType[] = transcribing > 0 ? ["ingest", "render"] : ["ingest", "transcribe", "render"];
+      const exclude: JobType[] = transcribing > 0 ? ["publish", "ingest", "render"] : ["publish", "ingest", "transcribe", "render"];
       const job = claimNext(exclude);
       if (job) {
         if (job.type === "transcribe") transcribing++;

@@ -84,6 +84,13 @@ export const pages = sqliteTable("pages", {
   hookPool: text("hook_pool", { mode: "json" }).$type<string[]>().notNull().default([]),
   allowMirror: integer("allow_mirror", { mode: "boolean" }).notNull().default(false),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
+  // Reguli de programare (anti-spam) per Pagina
+  postsPerDay: integer("posts_per_day").notNull().default(3),
+  minGapMinutes: integer("min_gap_minutes").notNull().default(150),
+  activeFrom: integer("active_from").notNull().default(480), // minute din zi, ora locala a Paginii
+  activeTo: integer("active_to").notNull().default(1320),
+  timezone: text("timezone").notNull().default("Europe/Bucharest"),
+  hashtags: text("hashtags", { mode: "json" }).$type<string[]>().notNull().default([]),
   createdAt: integer("created_at").notNull().$defaultFn(now),
 });
 
@@ -155,3 +162,56 @@ export const jobs = sqliteTable(
   },
   (t) => [index("jobs_status_idx").on(t.status, t.priority, t.createdAt)],
 );
+
+export const posts = sqliteTable(
+  "posts",
+  {
+    id: text("id").primaryKey(),
+    editId: text("edit_id").references(() => edits.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    caption: text("caption").notNull().default(""), // accepta spintax {a|b} si {{page}}
+    hashtags: text("hashtags", { mode: "json" }).$type<string[]>().notNull().default([]),
+    firstComment: text("first_comment"),
+    status: text("status").notNull().default("scheduled"), // draft | scheduled | done | partial | failed | canceled
+    seed: text("seed").notNull(),
+    createdAt: integer("created_at").notNull().$defaultFn(now),
+    updatedAt: integer("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("posts_created_idx").on(t.createdAt)],
+);
+
+export const postTargets = sqliteTable(
+  "post_targets",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    renderId: text("render_id").references(() => renders.id, { onDelete: "set null" }),
+    caption: text("caption").notNull().default(""),
+    scheduledAt: integer("scheduled_at"), // null = draft
+    status: text("status").notNull().default("scheduled"), // draft | scheduled | publishing | published | failed | canceled
+    attempts: integer("attempts").notNull().default(0),
+    publisher: text("publisher"),
+    externalId: text("external_id"),
+    externalUrl: text("external_url"),
+    error: text("error"),
+    startedAt: integer("started_at"),
+    publishedAt: integer("published_at"),
+    createdAt: integer("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [
+    index("targets_due_idx").on(t.status, t.scheduledAt),
+    index("targets_page_idx").on(t.pageId, t.scheduledAt),
+    index("targets_post_idx").on(t.postId),
+  ],
+);
+
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value", { mode: "json" }).$type<unknown>().notNull(),
+  updatedAt: integer("updated_at").notNull().$defaultFn(now),
+});

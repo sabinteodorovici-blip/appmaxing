@@ -144,10 +144,18 @@ describe("server MCP", async () => {
     expect(r.video.id).toBe(videoId);
   });
 
-  it("programarea da o eroare clara cat timp scheduler-ul nu e instalat", async () => {
-    const r = await callRaw("schedule_post", { editId, pageIds: "all", caption: "Night drives {just got|are now} better", schedule: { mode: "auto" } });
-    if (r.isError) expect(r.content[0].text).toMatch(/Eroare/);
-    else expect(JSON.parse(r.content[0].text)).toHaveProperty("id");
+  it("previzualizeaza si programeaza postarea pe toate Paginile, esalonat", async () => {
+    const args = { editId, pageIds: "all", caption: "Night drives {just got|are now} better on {{page}}", hashtags: ["#cargadgets"], schedule: { mode: "auto", startAt: new Date(Date.now() + 86400_000).toISOString() }, seed: "s1" };
+    const prev = await call<{ slots: Array<{ pageId: string; at: number; caption: string }> }>("preview_post", args);
+    expect(prev.slots.length).toBe(2);
+    expect(prev.slots[0].at).not.toBe(prev.slots[1].at);
+    const post = await call<{ id: string; status: string; targets: Array<{ pageId: string; scheduledAt: number; caption: string; status: string }> }>("schedule_post", args);
+    expect(post.status).toBe("scheduled");
+    expect(post.id).toBeTruthy();
+    const byPage = Object.fromEntries(prev.slots.map((x) => [x.pageId, x.at]));
+    for (const t of post.targets) expect(t.scheduledAt).toBe(byPage[t.pageId]);
+    const list = await call<Array<{ id: string }>>("list_posts", {});
+    expect(list.map((x) => x.id)).toContain(post.id);
   });
 
   it("erorile ajung ca isError, nu ca exceptii", async () => {

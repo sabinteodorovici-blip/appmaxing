@@ -5,9 +5,8 @@ import { newId } from "@/lib/utils";
 import { editOverridesSchema, hookItemSchema, mergeSpec, type HookItem } from "@/lib/template-schema";
 import { getDefaultTemplate, getTemplate } from "./templates";
 import { getVideo } from "./videos";
-import { getProduct } from "./products";
 
-const { edits, videos } = schema;
+const { edits, videos, products } = schema;
 export type Edit = typeof edits.$inferSelect;
 
 export function defaultHooks(angles: string[] = []): HookItem[] {
@@ -17,10 +16,11 @@ export function defaultHooks(angles: string[] = []): HookItem[] {
   return [{ id: "h1", text: "Wait until you see this", variants: [], startMs: 0, endMs: 3000 }];
 }
 
-export async function createEdit(videoId: string, templateId?: string | null) {
+export function createEdit(videoId: string, templateId?: string | null) {
   const v = getVideo(videoId);
   if (!v) throw new Error("Video inexistent");
-  const product = v.productId ? await getProduct(v.productId) : null;
+  // Citire sincrona directa (createEdit e apelat sincron si din scheduler).
+  const product = v.productId ? getDb().select({ angles: products.angles }).from(products).where(eq(products.id, v.productId)).get() : null;
   const tpl = templateId ? getTemplate(templateId) : getDefaultTemplate();
   const id = newId("edt");
   getDb()

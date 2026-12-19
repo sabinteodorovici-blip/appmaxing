@@ -554,11 +554,12 @@ export function createAppMaxingMcp(opts: McpOptions) {
     hashtags: z.array(z.string()).max(30).optional(),
     firstComment: z.string().max(2000).nullable().optional(),
     title: z.string().max(200).optional(),
+    seed: z.string().max(64).optional().describe("Acelasi seed (si acelasi startAt) in preview_post si schedule_post = aceleasi ore si caption-uri"),
   };
 
-  const toPostInput = (a: z.infer<z.ZodObject<typeof postInput>> & { schedule: z.infer<typeof scheduleInput> }): posts.CreatePostInput => {
+  const toPostInput = (a: z.infer<z.ZodObject<typeof postInput>> & { schedule: z.infer<typeof scheduleInput> }): posts.PostInput => {
     const s = a.schedule;
-    const schedule: posts.PostSchedule =
+    const schedule: posts.ScheduleInput =
       s.mode === "auto"
         ? { mode: "auto", startAt: toMs(s.startAt) }
         : s.mode === "manual"
@@ -566,6 +567,30 @@ export function createAppMaxingMcp(opts: McpOptions) {
           : { mode: "draft" };
     return { ...a, schedule };
   };
+
+  const postView = (d: posts.PostDetail) => ({
+    id: d.post.id,
+    status: d.post.status,
+    title: d.post.title,
+    caption: d.post.caption,
+    hashtags: d.post.hashtags,
+    editId: d.post.editId,
+    targets: d.targets.map((t) => ({
+      targetId: t.target.id,
+      pageId: t.target.pageId,
+      pageName: t.pageName,
+      platform: t.platform,
+      status: t.target.status,
+      scheduledAt: t.target.scheduledAt,
+      scheduledAtIso: iso(t.target.scheduledAt),
+      caption: t.target.caption,
+      renderId: t.target.renderId,
+      renderStatus: t.renderStatus,
+      renderUrl: abs(t.renderOutput),
+      externalUrl: t.target.externalUrl,
+      error: t.target.error,
+    })),
+  });
 
   tool(
     "suggest_slots",
@@ -590,7 +615,7 @@ export function createAppMaxingMcp(opts: McpOptions) {
     "schedule_post",
     "Programeaza un video pe Pagini. Randarile lipsa per Pagina se pun automat in coada. Foloseste intai preview_post daca nu esti sigur.",
     { ...postInput, schedule: scheduleInput },
-    (a) => posts.createPost(toPostInput(a)),
+    (a) => postView(posts.createPost(toPostInput(a))),
   );
 
   tool(
@@ -603,11 +628,15 @@ export function createAppMaxingMcp(opts: McpOptions) {
       to: z.union([z.string(), z.number()]).optional(),
       limit: z.number().int().min(1).max(200).optional(),
     },
-    (a) => posts.listPosts({ ...a, from: toMs(a.from), to: toMs(a.to) }),
+    (a) => posts.listPosts({ ...a, from: toMs(a.from), to: toMs(a.to) }).map(postView),
     { readOnlyHint: true },
   );
 
-  tool("get_post", "O postare cu starea pe fiecare Pagina.", { postId: z.string() }, ({ postId }) => posts.getPost(postId) ?? Promise.reject(new Error("Postare inexistenta")), { readOnlyHint: true });
+  tool("get_post", "O postare cu starea pe fiecare Pagina.", { postId: z.string() }, ({ postId }) => {
+      const d = posts.getPost(postId);
+      if (!d) throw new Error("Postare inexistenta");
+      return postView(d);
+    }, { readOnlyHint: true });
 
   tool(
     "cancel_post",
@@ -693,7 +722,7 @@ export function createAppMaxingMcp(opts: McpOptions) {
       if (a.captions !== false && v.hasAudio && !transcripts.getTranscript(videoId)) result.note = "Transcrierea nu e gata inca: randarile pornite acum ies fara subtitrari. Pentru subtitrari, foloseste wait_for cu requireTranscript inainte de render.";
       const target = a.pageIds ?? "all";
       if (a.caption && a.schedule && target !== "master") {
-        result.post = posts.createPost(toPostInput({ editId: e.id, pageIds: target, caption: a.caption, hashtags: a.hashtags, schedule: a.schedule }));
+        result.post = postView(posts.createPost(toPostInput({ editId: e.id, pageIds: target, caption: a.caption, hashtags: a.hashtags, schedule: a.schedule })));
       } else {
         result.renders = renders.enqueueRenders(e.id, target === "master" ? null : target);
       }

@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { newId } from "@/lib/utils";
+import { isValidTimezone } from "@/lib/timezone";
 
 const { pages } = schema;
 export type Page = typeof pages.$inferSelect;
@@ -14,6 +15,12 @@ export const pageInput = z.object({
   hookPool: z.array(z.string().max(200)).max(100).default([]),
   allowMirror: z.boolean().default(false),
   active: z.boolean().default(true),
+  postsPerDay: z.number().int().min(1).max(50).default(3),
+  minGapMinutes: z.number().int().min(5).max(1440).default(150),
+  activeFrom: z.number().int().min(0).max(1439).default(480),
+  activeTo: z.number().int().min(1).max(1440).default(1320),
+  timezone: z.string().refine(isValidTimezone, "fus orar invalid").default("Europe/Bucharest"),
+  hashtags: z.array(z.string().max(80)).max(30).default([]),
 });
 
 export function listPages(onlyActive = false) {
