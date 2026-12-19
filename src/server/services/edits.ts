@@ -6,16 +6,22 @@ import { editOverridesSchema, hookItemSchema, mergeSpec, type HookItem } from "@
 import { getDefaultTemplate, getTemplate } from "./templates";
 import { getVideo } from "./videos";
 
-const { edits, videos } = schema;
+const { edits, videos, products } = schema;
 export type Edit = typeof edits.$inferSelect;
 
-export function defaultHooks(): HookItem[] {
+export function defaultHooks(angles: string[] = []): HookItem[] {
+  // Daca produsul are unghiuri de vanzare, primul devine hook-ul, restul variante (alese per Pagina).
+  const [first, ...rest] = angles.map((a) => a.trim()).filter(Boolean);
+  if (first) return [{ id: "h1", text: first, variants: rest.slice(0, 20), startMs: 0, endMs: 3000 }];
   return [{ id: "h1", text: "Wait until you see this", variants: [], startMs: 0, endMs: 3000 }];
 }
 
 export async function createEdit(videoId: string, templateId?: string | null) {
   const v = await getVideo(videoId);
   if (!v) throw new Error("Video inexistent");
+  const [product] = v.productId
+    ? await getDb().select({ angles: products.angles }).from(products).where(eq(products.id, v.productId)).limit(1)
+    : [];
   const tpl = templateId ? await getTemplate(templateId) : await getDefaultTemplate();
   const id = newId("edt");
   await getDb()
@@ -25,7 +31,7 @@ export async function createEdit(videoId: string, templateId?: string | null) {
       videoId,
       templateId: tpl?.id ?? null,
       name: v.title,
-      hooks: defaultHooks(),
+      hooks: defaultHooks(product?.angles),
       overrides: {},
     });
   return (await getEdit(id))!;

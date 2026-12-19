@@ -16,9 +16,12 @@
     "setup": "bash scripts/setup-mac.sh",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:import-sqlite": "tsx scripts/import-sqlite.ts",
-    "vercel-build": "tsx scripts/db-migrate.ts && next build"
+    "vercel-build": "tsx scripts/db-migrate.ts && next build",
+    "mcp": "tsx mcp/index.ts",
+    "mcp:inspect": "npx @modelcontextprotocol/inspector tsx mcp/index.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@next/env": "16.5.3",

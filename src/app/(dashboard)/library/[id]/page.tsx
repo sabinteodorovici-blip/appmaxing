@@ -9,7 +9,7 @@ import { TranscriptEditor } from "@/components/library/transcript-editor";
 import { NewEditButton, TranscribeButton } from "@/components/library/video-actions";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { getVideo } from "@/server/services/videos";
-import { listProducts } from "@/server/services/products";
+import { productOptions } from "@/server/services/products";
 import { getTranscript } from "@/server/services/transcripts";
 import { editsForVideo } from "@/server/services/edits";
 import { listRenders } from "@/server/services/renders";
@@ -22,7 +22,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
   const video = await getVideo(id);
   if (!video) notFound();
   const [products, transcript, tJob, edits, allRenders] = await Promise.all([
-    listProducts(),
+    productOptions(),
     getTranscript(id),
     latestJobFor(id, "transcribe"),
     editsForVideo(id),

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { enqueue, cancelByRef } from "../jobs/queue";
@@ -149,7 +149,8 @@ export async function listVideos(f: VideoFilter = {}) {
   const db = getDb();
   const conds: SQL[] = [];
   if (f.q) conds.push(or(ilike(videos.title, `%${f.q}%`), sql`${videos.tags}::text ilike ${`%${f.q}%`}`)!);
-  if (f.productId) conds.push(eq(videos.productId, f.productId));
+  if (f.productId === "none") conds.push(isNull(videos.productId));
+  else if (f.productId) conds.push(eq(videos.productId, f.productId));
   if (f.source) conds.push(eq(videos.source, f.source));
   if (f.tag) conds.push(sql`${videos.tags} @> ${JSON.stringify([f.tag])}::jsonb`);
   // Subinterogari scrise explicit, cu nume de tabel complete (drizzle nu prefixeaza coloanele aici).

@@ -14,7 +14,16 @@ export const products = pgTable("products", {
   url: text("url"),
   image: text("image"),
   notes: text("notes"),
+  description: text("description"),
+  category: text("category"),
+  price: doublePrecision("price"),
+  currency: text("currency").notNull().default("EUR"),
+  status: text("status").notNull().default("active"), // active | testing | winner | paused | archived
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  // Unghiuri de vanzare / hook-uri care merg pentru produs; se folosesc ca hook-uri implicite.
+  angles: jsonb("angles").$type<string[]>().notNull().default([]),
   createdAt: ms("created_at").notNull().$defaultFn(now),
+  updatedAt: ms("updated_at").notNull().default(0).$defaultFn(now),
 });
 
 export const videos = pgTable(

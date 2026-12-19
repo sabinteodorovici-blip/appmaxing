@@ -1,21 +1,24 @@
 /**
- * Protectie simpla cu parola pentru site-ul public (Vercel).
- * - APP_PASSWORD nesetat: fara login (ca in faza 1, pe Mac).
- * - APP_PASSWORD setat: cookie semnat HMAC, valabil 30 de zile.
- * - API_TOKEN: acces la /api/* cu "Authorization: Bearer <token>" (serverul MCP, scripturi).
- * Merge si in proxy.ts (Web Crypto), fara module Node.
+ * Autentificare (aceeasi pe Vercel, pe un VPS sau pe Mac).
+ * - APP_PASSWORD (sau APPMAXING_PASSWORD): parola pentru interfata. Nesetata = fara login (doar local!).
+ *   In browser: pagina /login, cookie semnat HMAC valabil 30 de zile.
+ *   Pentru scripturi: HTTP Basic (utilizator oricare) cu aceeasi parola.
+ * - API_TOKEN / MCP_TOKEN: acces la /api cu "Authorization: Bearer <token>".
+ * - MCP_TOKEN: endpoint-ul MCP prin HTTP (/api/mcp).
+ * Doar Web Crypto, ca sa mearga si in proxy.ts.
  */
 export const SESSION_COOKIE = "am_session";
 export const SESSION_DAYS = 30;
 
-/** APP_PASSWORD (sau APPMAXING_PASSWORD, acelasi lucru). */
 function password() {
-  return process.env.APP_PASSWORD ?? process.env.APPMAXING_PASSWORD ?? "";
+  return process.env.APP_PASSWORD || process.env.APPMAXING_PASSWORD || "";
 }
 
 export function authEnabled() {
   return !!password();
 }
+/** Nume pastrat pentru codul serverului MCP. */
+export const passwordRequired = authEnabled;
 
 function secret() {
   return `${process.env.APPMAXING_SECRET ?? ""}:${password()}`;
@@ -57,8 +60,32 @@ export function checkPassword(input: string) {
   return !!pw && safeEqual(input, pw);
 }
 
-export function checkBearer(header: string | null) {
-  const token = process.env.API_TOKEN;
-  if (!token || !header?.startsWith("Bearer ")) return false;
-  return safeEqual(header.slice(7).trim(), token);
+/** Bearer <token> in header (sau ?token= pentru clientii MCP care nu pot pune header). */
+export function checkBearer(req: Request, token: string | undefined) {
+  if (!token) return false;
+  const h = req.headers.get("authorization") ?? "";
+  if (h.startsWith("Bearer ") && safeEqual(h.slice(7).trim(), token)) return true;
+  const q = new URL(req.url).searchParams.get("token");
+  return !!q && safeEqual(q, token);
+}
+
+function readCookie(req: Request, name: string) {
+  const m = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+/** Cererea are voie? Cookie de sesiune, HTTP Basic cu parola, sau token API. */
+export async function isAuthorized(req: Request) {
+  if (!authEnabled()) return true;
+  if (await verifySessionValue(readCookie(req, SESSION_COOKIE))) return true;
+  const h = req.headers.get("authorization") ?? "";
+  if (h.startsWith("Basic ")) {
+    const decoded = atob(h.slice(6));
+    if (checkPassword(decoded.slice(decoded.indexOf(":") + 1))) return true;
+  }
+  return checkBearer(req, process.env.API_TOKEN) || checkBearer(req, process.env.MCP_TOKEN);
+}
+
+export function unauthorized() {
+  return Response.json({ error: "Neautentificat" }, { status: 401 });
 }

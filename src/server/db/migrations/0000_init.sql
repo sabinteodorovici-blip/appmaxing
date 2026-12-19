@@ -117,7 +117,15 @@ CREATE TABLE "products" (
 	"url" text,
 	"image" text,
 	"notes" text,
-	"created_at" bigint NOT NULL
+	"description" text,
+	"category" text,
+	"price" double precision,
+	"currency" text DEFAULT 'EUR' NOT NULL,
+	"status" text DEFAULT 'active' NOT NULL,
+	"tags" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"angles" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"created_at" bigint NOT NULL,
+	"updated_at" bigint DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "renders" (
