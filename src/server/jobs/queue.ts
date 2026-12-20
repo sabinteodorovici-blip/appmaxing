@@ -101,8 +101,17 @@ export async function latestJobFor(refId: string, type: JobType) {
   return row ?? null;
 }
 
-export async function pruneFinished(olderThanMs = 7 * 86400_000) {
-  await getDb()
-    .delete(jobs)
-    .where(and(inArray(jobs.status, ["done", "canceled"]), lt(jobs.finishedAt, Date.now() - olderThanMs)));
+/** Sterge joburile terminate mai vechi de olderThanMs, in loturi mici (nu da statement timeout). */
+export async function pruneFinished(olderThanMs = 7 * 86400_000, batch = 500) {
+  const db = getDb();
+  for (let i = 0; i < 200; i++) {
+    const ids = await db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(inArray(jobs.status, ["done", "canceled"]), lt(jobs.finishedAt, Date.now() - olderThanMs)))
+      .limit(batch);
+    if (!ids.length) return;
+    await db.delete(jobs).where(inArray(jobs.id, ids.map((r) => r.id)));
+    if (ids.length < batch) return;
+  }
 }

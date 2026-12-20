@@ -22,7 +22,8 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
 
 async function main() {
   if (process.env.WORKER_MIGRATE !== "false") await runMigrations();
-  await pruneFinished();
+  // Curatarea joburilor vechi nu trebuie sa opreasca worker-ul (ex. statement timeout in Postgres).
+  await pruneFinished().catch((e) => console.error("[worker] curatarea joburilor vechi a esuat, continui:", (e as Error).message));
   const startedAt = Date.now();
   await beat(startedAt);
   console.log(
