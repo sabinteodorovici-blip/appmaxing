@@ -10,3 +10,13 @@ export const FONTS = [
 
 export type FontName = (typeof FONTS)[number]["name"];
 export const FONT_NAMES = FONTS.map((f) => f.name) as [FontName, ...FontName[]];
+
+/** Inaltimea majusculelor in libass, ca fractie din marimea fontului (masurat cu ffmpeg/libass). */
+export const CAP_RATIO: Record<FontName, number> = {
+  Anton: 0.49,
+  "Bebas Neue": 0.54,
+  "Archivo Black": 0.51,
+  "Poppins Bold": 0.4,
+  "Poppins ExtraBold": 0.4,
+  "Poppins Black": 0.4,
+};
