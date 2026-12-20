@@ -45,14 +45,25 @@ export function TargetPanel({ row, onClose, onChanged }: { row: TargetRow; onClo
         <button onClick={onClose} className="rounded p-1 text-muted hover:text-fg"><X className="h-4 w-4" /></button>
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto p-5">
-        <div className="flex gap-4">
-          <div className="aspect-[9/16] w-28 shrink-0 overflow-hidden rounded-lg border border-border bg-black">
+        <div className="mx-auto w-full max-w-[280px]">
+          <div className="aspect-[9/16] w-full overflow-hidden rounded-xl border border-border bg-black">
             {row.renderUrl ? (
-              <video src={row.renderUrl} poster={row.renderThumbUrl ?? undefined} controls playsInline preload="none" className="h-full w-full object-cover" />
+              <video key={row.renderUrl} src={row.renderUrl} poster={row.renderThumbUrl ?? undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" />
             ) : (row.renderThumbUrl || row.videoThumbUrl) ? (
-              <img src={(row.renderThumbUrl || row.videoThumbUrl)!} alt="" className="h-full w-full object-cover opacity-60" />
+              <div className="relative h-full w-full">
+                <img src={(row.renderThumbUrl || row.videoThumbUrl)!} alt="" className="h-full w-full object-cover opacity-60" />
+                <span className="absolute inset-x-0 bottom-3 text-center text-xs text-muted">{row.renderStatus && row.renderStatus !== "done" ? `Rendering (${row.renderStatus})...` : "No render yet"}</span>
+              </div>
             ) : null}
           </div>
+          {t.caption && (
+            <div className="mt-2 rounded-lg border border-border bg-card p-3 text-xs">
+              <div className="mb-1 font-semibold text-fg">{row.pageName}</div>
+              <p className="whitespace-pre-wrap text-muted">{t.caption}</p>
+            </div>
+          )}
+        </div>
+        <div className="flex gap-4">
           <div className="space-y-2 text-sm">
             <div className="flex items-center gap-2"><StatusBadge status={t.status} />{row.renderStatus && row.renderStatus !== "done" && <span className="text-xs text-subtle">render: {row.renderStatus}</span>}</div>
             <div>
