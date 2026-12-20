@@ -3,6 +3,8 @@ import type { VariantParams } from "@/lib/variant";
 import { cropRect, OUT_H, OUT_W } from "@/lib/crop";
 import { escapeFilterValue } from "./ffmpeg";
 
+export type EmojiOverlay = { path: string; x: number; y: number; size: number; startMs: number; endMs: number };
+
 export type RenderPlan = {
   args: string[];
   outDurationMs: number;
@@ -39,6 +41,8 @@ export function buildRenderArgs(args: {
   logoPath: string | null;
   assPath: string | null;
   fontsDir: string;
+  /** Emoji PNG puse peste video (pozitii in cadrul final 1080x1920, timpi in iesire). */
+  emojiOverlays?: EmojiOverlay[];
   output: string;
   encoder?: string;
 }): RenderPlan {
@@ -65,6 +69,11 @@ export function buildRenderArgs(args: {
   if (args.logoPath && spec.logo.enabled) {
     inputs.push("-i", args.logoPath);
     logoIdx = nextInput++;
+  }
+  const emojiIdx: number[] = [];
+  for (const e of args.emojiOverlays ?? []) {
+    inputs.push("-i", e.path);
+    emojiIdx.push(nextInput++);
   }
   let silenceIdx = -1;
   if (!src.hasAudio) {
@@ -107,12 +116,19 @@ export function buildRenderArgs(args: {
     cur = "withlogo";
   }
   if (args.assPath) {
-    chains.push(
-      `[${cur}]ass=filename=${escapeFilterValue(args.assPath)}:fontsdir=${escapeFilterValue(args.fontsDir)},format=yuv420p[vout]`,
-    );
-  } else {
-    chains.push(`[${cur}]format=yuv420p[vout]`);
+    chains.push(`[${cur}]ass=filename=${escapeFilterValue(args.assPath)}:fontsdir=${escapeFilterValue(args.fontsDir)}[subbed]`);
+    cur = "subbed";
   }
+  (args.emojiOverlays ?? []).forEach((e, i) => {
+    const s = Math.max(2, Math.round(e.size / 2) * 2);
+    const t0 = f(e.startMs / 1000, 3);
+    const t1 = f(e.endMs / 1000, 3);
+    // O singura imagine: overlay o repeta (repeatlast), enable o arata doar cat sta hook-ul.
+    chains.push(`[${emojiIdx[i]}:v]scale=${s}:${s}:flags=lanczos,format=rgba[emo${i}]`);
+    chains.push(`[${cur}][emo${i}]overlay=x=${Math.round(e.x)}:y=${Math.round(e.y)}:enable='between(t,${t0},${t1})'[emoout${i}]`);
+    cur = `emoout${i}`;
+  });
+  chains.push(`[${cur}]format=yuv420p[vout]`);
 
   let audioMap: string;
   if (src.hasAudio) {
