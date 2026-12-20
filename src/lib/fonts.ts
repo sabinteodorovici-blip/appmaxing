@@ -6,6 +6,8 @@ export const FONTS = [
   { name: "Poppins Bold", file: "Poppins-Bold.ttf" },
   { name: "Poppins ExtraBold", file: "Poppins-ExtraBold.ttf" },
   { name: "Poppins Black", file: "Poppins-Black.ttf" },
+  // TikTok Sans (OFL, Google Fonts), instanta statica wght 800: fontul "Classic" din reel-urile competitorilor.
+  { name: "TikTok Sans ExtraBold", file: "TikTokSans-ExtraBold.ttf" },
 ] as const;
 
 export type FontName = (typeof FONTS)[number]["name"];
@@ -19,4 +21,5 @@ export const CAP_RATIO: Record<FontName, number> = {
   "Poppins Bold": 0.4,
   "Poppins ExtraBold": 0.4,
   "Poppins Black": 0.4,
+  "TikTok Sans ExtraBold": 0.515,
 };

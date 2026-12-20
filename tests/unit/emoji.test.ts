@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findBox, notoName, splitEmoji } from "@/server/media/emoji";
-import { buildAss, buildHookProbeAss } from "@/server/media/ass/build";
+import { buildAss, buildHookProbeAss, layoutHookBlocks, resolveHookEvents } from "@/server/media/ass/build";
 import { defaultSpec } from "@/lib/template-schema";
 
 describe("emoji pe hook-uri", () => {
@@ -24,7 +24,7 @@ describe("emoji pe hook-uri", () => {
     expect(line).not.toContain("💪");
     expect(line).toContain("\\p1}m 0 0 l");
     expect(line).toContain("\\1a&HFF&");
-    const probe = buildHookProbeAss(spec, "Hit the gym 💪🐶", 1);
+    const probe = buildHookProbeAss(spec, { text: "Hit the gym 💪🐶", startMs: 0, endMs: 1000 }, 1);
     expect(probe.match(/\\1c&HFFFFFF&\\1a&H00&/g)?.length).toBe(1);
   });
 
@@ -58,5 +58,27 @@ describe("fillLink", () => {
 describe("fillVars", () => {
   it("fills keyword and drops missing link", () => {
     expect(fillVars('Comment "{{keyword}}" 👇\nClick 👉 {{link}}', { keyword: "PUP", link: null })).toBe('Comment "PUP" 👇');
+  });
+
+  it("hook cu || = texte separate; al doilea sub primul, la stanga", async () => {
+    const spec = defaultSpec();
+    const base = resolveHookEvents(
+      [
+        { id: "h1", text: '"Babe, stop buying weird stuff" 🙄 || Me: 😂', variants: [], startMs: 0, endMs: null },
+        { id: "h2", text: "Get yours here 👇🏻", variants: [], startMs: 3000, endMs: null, y: 0.77 },
+      ],
+      {},
+      10_000,
+    );
+    const hooks = await layoutHookBlocks(spec, base, async () => ({ y: 250, h: 120 }));
+    expect(hooks.map((h) => h.text)).toEqual(['"Babe, stop buying weird stuff" 🙄', "Me: 😂", "Get yours here 👇🏻"]);
+    expect(hooks[1]).toMatchObject({ an: 7, x: 81, y: 370 + 192 });
+    const ass = buildAss({ spec, hooks, lines: [], durationMs: 10_000 });
+    const lines = ass.split("\n").filter((l) => l.startsWith("Dialogue"));
+    expect(lines[0]).toContain("{\\an5\\pos(540,307)}");
+    expect(lines[0]).toContain("Babe, stop buying weird stuff");
+    expect(lines[1]).toContain("{\\an7\\pos(81,562)}Me:");
+    expect(lines[2]).toContain("0:00:03.00");
+    expect(lines[2]).toContain("{\\an5\\pos(540,1478)}Get yours here");
   });
 });

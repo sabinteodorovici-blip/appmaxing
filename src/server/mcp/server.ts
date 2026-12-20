@@ -121,13 +121,29 @@ export function createAppMaxingMcp(opts: McpOptions) {
   }
 
   const hookInput = z.object({
-    text: z.string().min(1).max(200).describe("Textul hook-ului, in engleza, scurt (max ~8 cuvinte)"),
+    text: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe('Textul hook-ului, in engleza, scurt, scris normal (nu tot cu majuscule). "||" imparte in texte separate: "Babe, stop buying weird stuff for the dog 🙄 || Me: 😂" = hook sus + "Me: 😂" separat, mai jos, la stanga'),
     variants: z.array(z.string().max(200)).max(20).optional().describe("Formulari alternative; fiecare Pagina primeste alta"),
     startMs: z.number().int().min(0).optional(),
     endMs: z.number().int().min(0).nullable().optional().describe("null = pana la final (implicit)"),
+    y: z.number().min(0).max(1).nullable().optional().describe("Pozitia verticala proprie (0 = sus, 1 = jos); ex. 0.77 pentru CTA-ul de jos. Implicit pozitia hook-ului din stil"),
+    align: z.enum(["center", "left"]).optional().describe("center (implicit) sau left"),
+    chance: z.number().min(0).max(1).optional().describe("Randomizer: sansa (0-1) ca textul sa apara pe un video/Pagina, ex. 0.5; lipsa = mereu"),
   });
   const toHooks = (hs: Array<z.infer<typeof hookInput>>): HookItem[] =>
-    hs.map((h, i) => ({ id: `h${i + 1}`, text: h.text, variants: h.variants ?? [], startMs: h.startMs ?? 0, endMs: h.endMs === undefined ? null : h.endMs }));
+    hs.map((h, i) => ({
+      id: `h${i + 1}`,
+      text: h.text,
+      variants: h.variants ?? [],
+      startMs: h.startMs ?? 0,
+      endMs: h.endMs === undefined ? null : h.endMs,
+      y: h.y ?? null,
+      align: h.align ?? "center",
+      ...(h.chance != null && h.chance < 1 ? { chance: h.chance } : {}),
+    }));
 
   const styleInput = {
     templateId: z.string().nullable().optional().describe("Template de stil (vezi list_templates); null = cel implicit"),

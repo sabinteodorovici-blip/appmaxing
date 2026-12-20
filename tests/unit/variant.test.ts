@@ -33,4 +33,18 @@ describe("variante per Pagina", () => {
     const b = generateVariant({ videoId: "v1", page: page("p1", "b"), spec, hooks });
     expect(a.zoom).not.toBe(b.zoom);
   });
+
+  it("randomizer: hook-ul secundar apare doar pe o parte din videouri, fara sa schimbe restul", () => {
+    const withCta = [...hooks, { id: "cta", text: "Get yours here 👇🏻", variants: [], startMs: 3000, endMs: null, y: 0.77, chance: 0.5 }];
+    let shown = 0;
+    for (let i = 0; i < 200; i++) {
+      const v = generateVariant({ videoId: `v${i}`, page: page("p1"), spec, hooks: withCta });
+      const base = generateVariant({ videoId: `v${i}`, page: page("p1"), spec, hooks });
+      expect(v.hookTexts.h1).toBe(base.hookTexts.h1);
+      expect(v.zoom).toBe(base.zoom);
+      if (v.hookTexts.cta) shown++;
+    }
+    expect(shown).toBeGreaterThan(70);
+    expect(shown).toBeLessThan(130);
+  });
 });

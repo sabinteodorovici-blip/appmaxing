@@ -4,8 +4,20 @@ import { OUT_H, OUT_W } from "@/lib/crop";
 import { assColor, assInlineColor, assText, assTime } from "./format";
 import { placeholderDrawing, splitEmoji } from "../emoji";
 import { CAP_RATIO, type FontName } from "@/lib/fonts";
+import { BLOCK_GAP, LEFT_X, splitBlocks } from "@/lib/hook-blocks";
 
-export type HookEvent = { text: string; startMs: number; endMs: number };
+export { BLOCK_SEP, splitBlocks } from "@/lib/hook-blocks";
+
+/**
+ * Un bloc de text pe ecran. an = alinierea ASS a punctului (x, y): 5 = centru, 4 = stanga-mijloc,
+ * 7 = stanga-sus (blocurile de reactie de sub hook), 8 = centru-sus.
+ */
+export type HookEvent = { text: string; startMs: number; endMs: number; x?: number; y?: number; an?: 4 | 5 | 7 | 8 };
+
+/** Punctul si alinierea unui eveniment (implicit: centrul, la inaltimea hook-ului din stil). */
+export function eventPos(spec: TemplateSpec, e: HookEvent) {
+  return { x: Math.round(e.x ?? OUT_W / 2), y: Math.round(e.y ?? spec.hook.y * OUT_H), an: e.an ?? 5 };
+}
 
 /**
  * Latura emoji-ului relativ la inaltimea majusculelor (ca pe iPhone: putin mai mare decat literele,
@@ -49,12 +61,18 @@ export function hookBody(spec: TemplateSpec, raw: string, mode: "final" | "probe
 }
 
 /** Fisier ASS cu un singur hook, nemiscat, pentru a afla unde ajung emoji-urile. */
-export function buildHookProbeAss(spec: TemplateSpec, text: string, only: number) {
-  const hs = spec.hook;
-  const x = OUT_W / 2;
-  const y = Math.round(hs.y * OUT_H);
-  const { body } = hookBody(spec, text, "probe", only);
-  return header(spec, [`Dialogue: 1,${assTime(0)},${assTime(1000)},Hook,,0,0,0,,{\\pos(${x},${y})}${body}`]);
+export function buildHookProbeAss(spec: TemplateSpec, e: HookEvent, only: number) {
+  const { x, y, an } = eventPos(spec, e);
+  const { body } = hookBody(spec, e.text, "probe", only);
+  return header(spec, [`Dialogue: 1,${assTime(0)},${assTime(1000)},Hook,,0,0,0,,{\\an${an}\\pos(${x},${y})}${body}`]);
+}
+
+/** Fisier ASS cu tot textul unui bloc alb pe negru (fara contur), ca sa aflam cat loc ocupa. */
+export function buildBlockProbeAss(spec: TemplateSpec, e: HookEvent) {
+  const white = { ...spec, hook: { ...spec.hook, color: "#FFFFFF", box: false, outlineWidth: 0, shadow: 0 } };
+  const { x, y, an } = eventPos(spec, e);
+  const { body } = hookBody(white, e.text, "final");
+  return header(white, [`Dialogue: 1,${assTime(0)},${assTime(1000)},Hook,,0,0,0,,{\\an${an}\\pos(${x},${y})}${body}`]);
 }
 
 function styleLine(name: string, o: {
@@ -124,18 +142,17 @@ export function buildAss(args: {
   const events: string[] = [];
 
   if (hs.enabled) {
-    const x = OUT_W / 2;
-    const y = Math.round(hs.y * OUT_H);
     for (const h of hooks) {
       if (!h.text.trim()) continue;
+      const { x, y, an } = eventPos(spec, h);
       const { body } = hookBody(spec, h.text, "final");
       const start = Math.max(0, h.startMs);
       const end = Math.min(durationMs, h.endMs);
       if (end <= start) continue;
-      let tags = `\\pos(${x},${y})`;
+      let tags = `\\an${an}\\pos(${x},${y})`;
       if (hs.animation === "pop") tags += `\\fscx70\\fscy70\\t(0,160,\\fscx108\\fscy108)\\t(160,260,\\fscx100\\fscy100)`;
       if (hs.animation === "fade") tags += `\\fad(220,160)`;
-      if (hs.animation === "slide") tags = `\\move(${x},${y + 90},${x},${y},0,240)\\fad(180,120)`;
+      if (hs.animation === "slide") tags = `\\an${an}\\move(${x},${y + 90},${x},${y},0,240)\\fad(180,120)`;
       events.push(`Dialogue: 1,${assTime(start)},${assTime(end)},Hook,,0,0,0,,{${tags}}${body}`);
     }
   }
@@ -164,9 +181,45 @@ export function buildAss(args: {
 }
 
 export function resolveHookEvents(hooks: HookItem[], texts: Record<string, string>, durationMs: number): HookEvent[] {
-  return hooks.map((h) => ({
-    text: texts[h.id] ?? h.text,
-    startMs: h.startMs,
-    endMs: h.endMs ?? durationMs,
-  }));
+  return hooks.map((h) => {
+    const left = h.align === "left";
+    const y = h.y != null ? h.y * OUT_H : undefined;
+    return {
+      text: texts[h.id] ?? h.text,
+      startMs: h.startMs,
+      endMs: h.endMs ?? durationMs,
+      ...(left ? { x: LEFT_X, an: 4 as const } : {}),
+      ...(y != null ? { y } : {}),
+    };
+  });
+}
+
+/**
+ * Imparte fiecare hook in blocuri ("||"): primul ramane pe pozitia hook-ului, urmatoarele vin sub el,
+ * separate si aliniate la stanga (ca "Me: 😂" la competitori). box = cat ocupa un bloc pe ecran (randare de proba).
+ */
+export async function layoutHookBlocks(
+  spec: TemplateSpec,
+  hooks: HookEvent[],
+  box: (e: HookEvent) => Promise<{ y: number; h: number } | null>,
+): Promise<HookEvent[]> {
+  const out: HookEvent[] = [];
+  for (const h of hooks) {
+    const blocks = splitBlocks(h.text);
+    if (blocks.length <= 1) {
+      out.push({ ...h, text: blocks[0] ?? h.text });
+      continue;
+    }
+    let prev: HookEvent = { ...h, text: blocks[0] };
+    out.push(prev);
+    for (const t of blocks.slice(1)) {
+      const b = await box(prev);
+      const { y } = eventPos(spec, prev);
+      const bottom = b ? b.y + b.h : y + spec.hook.size * 0.6;
+      const next: HookEvent = { text: t, startMs: h.startMs, endMs: h.endMs, x: LEFT_X, y: Math.round(bottom + BLOCK_GAP * OUT_H), an: 7 };
+      out.push(next);
+      prev = next;
+    }
+  }
+  return out;
 }

@@ -138,9 +138,9 @@ export function findBox(buf: Buffer, w: number, h: number): EmojiBox | null {
  * Pentru fiecare hook cu emoji: afla pozitiile si intoarce PNG-urile de pus peste video.
  * Daca un PNG lipseste (emoji necunoscut sau fara internet), locul ramane gol, fara patratel.
  */
-export async function planEmojiOverlays(args: {
-  hooks: { text: string; startMs: number; endMs: number }[];
-  probeAss: (text: string, only: number) => string;
+export async function planEmojiOverlays<H extends { text: string; startMs: number; endMs: number }>(args: {
+  hooks: H[];
+  probeAss: (hook: H, only: number) => string;
   emojisOf: (text: string) => string[];
   animDelayMs: number;
   workId: string;
@@ -151,7 +151,7 @@ export async function planEmojiOverlays(args: {
     if (!h.text.trim() || !hasEmoji(h.text) || h.endMs <= h.startMs) continue;
     const emojis = args.emojisOf(h.text);
     for (let i = 0; i < emojis.length; i++) {
-      const b = await probeBox(args.probeAss(h.text, i), `${args.workId}-${k++}`);
+      const b = await probeBox(args.probeAss(h, i), `${args.workId}-${k++}`);
       if (!b) continue;
       const png = await emojiPng(emojis[i]);
       if (!png) continue;

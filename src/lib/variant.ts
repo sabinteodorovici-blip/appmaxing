@@ -121,6 +121,8 @@ export function generateVariant(args: {
     const own = h.text.trim() === PLACEHOLDER_HOOK && extra.length ? [] : [h.text];
     const options = [...new Set([...own, ...h.variants, ...extra].map((t) => t.trim()).filter(Boolean))];
     hookTexts[h.id] = options.length ? options[Math.floor(roll * options.length)] : h.text;
+    // Randomizer: hook-ul apare doar pe o parte din videouri. Zar separat, ca restul variantei sa nu se schimbe.
+    if (h.chance != null && h.chance < 1 && prng(hash32(`${seed}:chance:${h.id}`))() >= h.chance) hookTexts[h.id] = "";
   });
 
   // Repurposing: taiem 0.2-1s de la final, putin de la inceput si fortam mici diferente de viteza, zoom si culoare,

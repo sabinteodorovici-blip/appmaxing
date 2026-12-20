@@ -6,6 +6,7 @@ import type { VariantParams } from "@/lib/variant";
 import type { Word } from "@/lib/types";
 import { cropRect, OUT_H, OUT_W } from "@/lib/crop";
 import { groupLines, mapWords } from "@/lib/captions";
+import { BLOCK_GAP, LEFT_X, splitBlocks } from "@/lib/hook-blocks";
 import { cn } from "@/lib/utils";
 
 export type PreviewHandle = { seekOutput: (ms: number) => void; video: HTMLVideoElement | null };
@@ -166,18 +167,26 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(p, ref)
             : hs.animation === "fade" ? { opacity: Math.min(1, age / 220) }
             : hs.animation === "slide" ? { transform: `translateY(${Math.max(0, 1 - age / 240) * 90 * s}px)`, opacity: Math.min(1, age / 180) }
             : {};
-          return (
-            <div key={h.id} className="pointer-events-none absolute left-0 right-0 flex justify-center"
-              style={{ top: hs.y * H, transform: "translateY(-50%)" }}>
-              <div style={{ maxWidth: (W * hs.maxWidthPct) / 100, textAlign: "center", ...anim }}>
-                <span style={{
+          const [first, ...rest] = splitBlocks(text);
+          const left = h.align === "left";
+          const textStyle: CSSProperties = {
                   fontFamily: `"${hs.font}"`, fontSize: hs.size * s, lineHeight: 1.18, color: hs.color,
                   textTransform: hs.uppercase ? "uppercase" : "none", whiteSpace: "pre-wrap",
                   ...(hs.box
                     ? { background: hexA(hs.boxColor, hs.boxOpacity), padding: `${hs.boxPadding * s * 0.6}px ${hs.boxPadding * s}px`, borderRadius: 4 * s, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" }
                     : { ...stroke(hs.outlineWidth, hs.outlineColor), textShadow: hs.shadow ? `0 ${hs.shadow * s * 2}px ${hs.shadow * s * 2}px rgba(0,0,0,.6)` : undefined }),
-                }}>{text}</span>
+                };
+          return (
+            <div key={h.id} className={cn("pointer-events-none absolute left-0 right-0 flex", left ? "justify-start" : "justify-center")}
+              style={{ top: (h.y ?? hs.y) * H, transform: "translateY(-50%)", paddingLeft: left ? LEFT_X * s : undefined }}>
+              <div style={{ maxWidth: (W * hs.maxWidthPct) / 100, textAlign: left ? "left" : "center", ...anim }}>
+                <span style={textStyle}>{first ?? ""}</span>
               </div>
+              {rest.length > 0 && (
+                <div className="absolute flex flex-col" style={{ top: `calc(100% + ${BLOCK_GAP * H}px)`, left: LEFT_X * s, gap: BLOCK_GAP * H, maxWidth: (W * hs.maxWidthPct) / 100 }}>
+                  {rest.map((t, k) => <span key={k} style={textStyle}>{t}</span>)}
+                </div>
+              )}
             </div>
           );
         })}

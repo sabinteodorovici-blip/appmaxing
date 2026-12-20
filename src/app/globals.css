@@ -28,6 +28,7 @@
 @font-face { font-family: "Poppins Bold"; src: url("/fonts/Poppins-Bold.ttf"); font-display: swap; }
 @font-face { font-family: "Poppins ExtraBold"; src: url("/fonts/Poppins-ExtraBold.ttf"); font-display: swap; }
 @font-face { font-family: "Poppins Black"; src: url("/fonts/Poppins-Black.ttf"); font-display: swap; }
+@font-face { font-family: "TikTok Sans ExtraBold"; src: url("/fonts/TikTokSans-ExtraBold.ttf"); font-display: swap; }
 
 html {
   color-scheme: dark;

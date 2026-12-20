@@ -15,14 +15,14 @@ export const STARTER_TEMPLATES: Array<{ name: string; spec: unknown; isDefault?:
     name: HOOKS_ONLY_NAME,
     isDefault: true,
     spec: {
-      hook: { font: "Anton", size: 92, color: "#FFFFFF", outlineColor: "#000000", outlineWidth: 7, y: 0.17, animation: "none" },
+      hook: { font: "TikTok Sans ExtraBold", size: 82, color: "#FFFFFF", outlineColor: "#000000", outlineWidth: 3, uppercase: false, y: 0.17, animation: "none" },
       captions: { enabled: false },
     },
   },
   {
     name: "Volt Bold",
     spec: {
-      hook: { font: "Anton", size: 92, color: "#FFFFFF", outlineColor: "#000000", outlineWidth: 7, y: 0.17, animation: "none" },
+      hook: { font: "TikTok Sans ExtraBold", size: 82, color: "#FFFFFF", outlineColor: "#000000", outlineWidth: 3, uppercase: false, y: 0.17, animation: "none" },
       captions: { font: "Poppins ExtraBold", size: 74, highlightColor: "#B8FF3C", y: 0.66, maxWords: 3 },
     },
   },

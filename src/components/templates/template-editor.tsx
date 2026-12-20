@@ -128,7 +128,7 @@ export function TemplateEditor({ template, samples, logos: initialLogos, workspa
           </div>
           {sample ? (
             <Preview key={sample.id} videoUrl={sample.proxyUrl} posterUrl={sample.thumbUrl} srcW={sample.width} srcH={sample.height} durationMs={sample.durationMs}
-              spec={spec} hooks={[{ id: "h1", text: "This changed my whole routine", variants: [], startMs: 0, endMs: null }]} words={sample.words}
+              spec={spec} hooks={[{ id: "h1", text: "This changed my whole routine", variants: [], startMs: 0, endMs: null, y: null, align: "center" }]} words={sample.words}
               trimStartMs={0} trimEndMs={null} logoUrl={logos.find((l) => l.id === spec.logo.assetId)?.url ?? null} />
           ) : (
             <p className="text-sm text-muted">Import a video in the Library to see the template on a real clip.</p>
