@@ -42,7 +42,25 @@ export function parseTags(s: string): string[] {
   return [...new Set(s.split(/[\s,]+/).map(normalizeTag).filter(Boolean))];
 }
 
-export type CaptionPage = { id: string; name: string; hashtags: string[] };
+export type CaptionPage = { id: string; name: string; hashtags: string[]; link?: string | null; keyword?: string | null };
+
+/**
+ * Variabilele workspace-ului in descrieri: {{link}} (linkul produsului) si {{keyword}} (cuvantul din CTA).
+ * Daca una lipseste, randurile care o contin dispar.
+ */
+export function fillVars(text: string, vars: Record<string, string | null | undefined>) {
+  let out = text;
+  for (const [k, v] of Object.entries(vars)) {
+    const re = new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, "i");
+    if (v?.trim()) out = out.replace(new RegExp(re.source, "gi"), v.trim());
+    else out = out.split("\n").filter((l) => !re.test(l)).join("\n");
+  }
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+export function fillLink(text: string, link: string | null | undefined) {
+  return fillVars(text, { link });
+}
 
 export function buildCaption(args: Parameters<typeof captionParts>[0]): string {
   const { body, tags } = captionParts(args);
@@ -58,7 +76,7 @@ function captionParts(args: {
   maxTags?: number;
 }) {
   const rnd = prng(hash32(`${args.seed}:${args.page.id}:${args.attempt ?? 0}`));
-  const body = spin(args.template, rnd).replace(/\{\{\s*page\s*\}\}/gi, args.page.name).trim();
+  const body = fillVars(spin(args.template, rnd).replace(/\{\{\s*page\s*\}\}/gi, args.page.name), { link: args.page.link, keyword: args.page.keyword }).trim();
   const tags = [...new Set([...args.hashtags, ...args.page.hashtags].map(normalizeTag).filter(Boolean))];
   const maxTags = args.maxTags ?? 8;
   // Fiecare Pagina primeste alta ordine si (daca sunt multe) alt subset de hashtag-uri.

@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 const COLORS = ["#b8ff3c", "#7c5cff", "#3cffa0", "#ffc542", "#ff5c7a", "#4cc9ff", "#ff8a3c", "#e45cff"];
-type W = { id?: string; name: string; color: string; notes: string | null };
+type W = { id?: string; name: string; color: string; notes: string | null; productLink?: string | null; ctaKeyword?: string | null };
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return createPortal(
@@ -42,6 +42,8 @@ function WorkspaceForm({ initial, onSave, onCancel }: { initial: W; onSave: (w: 
           ))}
         </div>
       </div>
+      <Field label="CTA keyword" hint="replaces {{keyword}}, e.g. PUP"><Input value={w.ctaKeyword ?? ""} onChange={(e) => setW({ ...w, ctaKeyword: e.target.value })} placeholder="PUP" /></Field>
+      <Field label="Product link" hint="replaces {{link}} in Post descriptions; empty = those lines are hidden"><Input value={w.productLink ?? ""} onChange={(e) => setW({ ...w, productLink: e.target.value })} placeholder="https://yourstore.com/products/..." /></Field>
       <Field label="Notes" hint="optional"><Textarea rows={3} value={w.notes ?? ""} onChange={(e) => setW({ ...w, notes: e.target.value })} placeholder="Goals, contacts, store link..." /></Field>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
@@ -92,7 +94,7 @@ export function EditWorkspaceButtons({ workspace }: { workspace: W & { id: strin
         <Dialog title="Edit workspace" onClose={() => setOpen(false)}>
           <WorkspaceForm initial={workspace} onCancel={() => setOpen(false)} onSave={async (w) => {
             try {
-              await api(`/api/workspaces/${workspace.id}`, { method: "PATCH", json: { name: w.name, color: w.color, notes: w.notes } });
+              await api(`/api/workspaces/${workspace.id}`, { method: "PATCH", json: { name: w.name, color: w.color, notes: w.notes, productLink: w.productLink ?? null, ctaKeyword: w.ctaKeyword ?? null } });
               setOpen(false);
               router.refresh();
             } catch (e) {

@@ -33,6 +33,15 @@ const KINDS = {
   },
 } as const;
 
+/** Descrieri gata facute: {{keyword}} si {{link}} vin din setarile workspace-ului (randul dispare daca lipsesc). */
+export const DESCRIPTION_STARTERS = [
+  "Best gift you'll buy this year 🎁😂\nComment \"{{keyword}}\" to get yours discounted 👇\nClick here to get yours 👉 {{link}}",
+  "Wait for the end 😭👀\nComment \"{{keyword}}\" to get yours discounted 👇\nClick here to get yours 👉 {{link}}",
+  "Everyone keeps asking where we got this 🙈\nComment \"{{keyword}}\" and I'll send you the discount 💸\nClick here to get yours 👉 {{link}}",
+  "This made my whole week 😂🔥\nComment \"{{keyword}}\" to get yours discounted 👇\nClick here to get yours 👉 {{link}}",
+  "You NEED this 😍\nComment \"{{keyword}}\" for a discount code 🎉\nClick here to get yours 👉 {{link}}",
+];
+
 /** Dialogul de adaugare: texte, taguri si Paginile pe care le primesc (gol = toate din workspace). */
 function NewItems({ kind, workspaceId, pages, onClose }: { kind: keyof typeof KINDS; workspaceId: string; pages: Opt[]; onClose: () => void }) {
   const k = KINDS[kind];
@@ -103,6 +112,7 @@ export function TextItemsTable({ kind, items, pages, workspaceId }: { kind: keyo
   const k = KINDS[kind];
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "on" | "off">("all");
+  const [busyStarter, setBusyStarter] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const router = useRouter();
@@ -164,6 +174,15 @@ export function TextItemsTable({ kind, items, pages, workspaceId }: { kind: keyo
             </button>
           ))}
         </div>
+        {kind === "description" && (
+          <Button size="sm" variant="secondary" disabled={busyStarter} onClick={async () => {
+            setBusyStarter(true);
+            try {
+              await api(k.endpoint, { method: "POST", json: { workspaceId, texts: DESCRIPTION_STARTERS } });
+              router.refresh();
+            } finally { setBusyStarter(false); }
+          }}>Add starter templates</Button>
+        )}
         <Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> {k.newLabel}</Button>
       </div>
       <div className="overflow-x-auto rounded-xl border border-border bg-card/70">

@@ -36,7 +36,7 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ id
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <EditWorkspaceButtons workspace={{ id: ws.id, name: ws.name, color: ws.color, notes: ws.notes }} />
+          <EditWorkspaceButtons workspace={{ id: ws.id, name: ws.name, color: ws.color, notes: ws.notes, productLink: ws.productLink, ctaKeyword: ws.ctaKeyword }} />
           <RefreshStatsButton />
           <AddPagesToWorkspace workspaceId={ws.id} pages={others} />
           <AddPageButton templates={templates.map((t) => ({ id: t.id, name: t.name, workspaceIds: t.workspaceIds }))} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))} defaultWorkspace={ws.id} canHide={await vaultUnlocked() && (await me())?.role === "admin"} />
