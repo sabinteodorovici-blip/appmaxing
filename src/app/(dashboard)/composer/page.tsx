@@ -5,6 +5,7 @@ import { listEdits } from "@/server/services/edits";
 import { listPages } from "@/server/services/pages";
 import { listRenders } from "@/server/services/renders";
 import { fileUrl } from "@/server/config";
+import { listWorkspaces } from "@/server/services/workspaces";
 
 export const metadata = { title: "Composer" };
 
@@ -20,19 +21,21 @@ export default async function ComposerPage({ searchParams }: { searchParams: Pro
       videoTitle: video.title,
       thumbUrl: fileUrl(video.thumbPath),
       durationMs: video.durationMs,
+      workspaceId: video.workspaceId ?? null,
       doneRenders: done.get(edit.id) ?? 0,
     }));
   const all = await listPages();
   const initialPages = page ? all.filter((p) => p.id === page).map((p) => p.id)
     : ws ? all.filter((p) => p.workspaceId === ws && p.active).map((p) => p.id) : undefined;
   const pages = all.map((p) => ({
-    id: p.id, name: p.name, platform: p.platform, active: p.active, postsPerDay: p.postsPerDay, timezone: p.timezone, hashtags: p.hashtags,
+    id: p.id, name: p.name, platform: p.platform, active: p.active, postsPerDay: p.postsPerDay, timezone: p.timezone, hashtags: p.hashtags, workspaceId: p.workspaceId ?? null,
   }));
+  const workspaces = (await listWorkspaces()).map((w) => ({ id: w.id, name: w.name }));
   return (
     <>
       <PageHeader title="Composer" subtitle="One video, every Page: a unique caption, a unique video variant and spaced-out times for each."
         action={<LinkButton href="/calendar" variant="secondary">Calendar</LinkButton>} />
-      <Composer edits={edits} pages={pages} initialEditId={editId} initialPages={initialPages?.length ? initialPages : undefined} />
+      <Composer edits={edits} pages={pages} workspaces={workspaces} initialWorkspace={ws ?? (page ? all.find((p) => p.id === page)?.workspaceId ?? undefined : undefined)} initialEditId={editId} initialPages={initialPages?.length ? initialPages : undefined} />
     </>
   );
 }

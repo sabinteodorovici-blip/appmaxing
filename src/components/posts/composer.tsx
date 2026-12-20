@@ -12,8 +12,8 @@ import { spinCount, parseTags } from "@/lib/caption-variant";
 import { cn } from "@/lib/utils";
 import { fmtDateTime, fromLocalInput, pageLocalTime, toLocalInput } from "./common";
 
-export type ComposerEdit = { id: string; name: string; videoTitle: string; thumbUrl: string | null; durationMs: number | null; doneRenders: number };
-export type ComposerPage = { id: string; name: string; platform: string; active: boolean; postsPerDay: number; timezone: string; hashtags: string[] };
+export type ComposerEdit = { id: string; name: string; videoTitle: string; thumbUrl: string | null; durationMs: number | null; doneRenders: number; workspaceId: string | null };
+export type ComposerPage = { id: string; name: string; platform: string; active: boolean; postsPerDay: number; timezone: string; hashtags: string[]; workspaceId: string | null };
 
 type Slot = {
   pageId: string; pageName: string; platform: string; timezone: string; at: number | null; caption: string;
@@ -23,12 +23,26 @@ type Mode = "auto" | "manual" | "draft";
 
 const RENDER_LABEL = { ready: ["ok", "render ready"], pending: ["violet", "rendering"], new: ["neutral", "will render"] } as const;
 
-export function Composer({ edits, pages, initialEditId, initialPages }: { edits: ComposerEdit[]; pages: ComposerPage[]; initialEditId?: string; initialPages?: string[] }) {
+export function Composer({ edits, pages: allPages, workspaces, initialWorkspace, initialEditId, initialPages }: {
+  edits: ComposerEdit[]; pages: ComposerPage[]; workspaces: { id: string; name: string }[];
+  initialWorkspace?: string; initialEditId?: string; initialPages?: string[];
+}) {
   const router = useRouter();
   const toast = useToast();
   const [editId, setEditId] = useState(initialEditId && edits.some((e) => e.id === initialEditId) ? initialEditId : edits[0]?.id ?? "");
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<string[]>(initialPages ?? pages.filter((p) => p.active).map((p) => p.id));
+  // Workspace-ul: din link, altfel al clipului ales. Se vad si se pot selecta doar Paginile lui.
+  const wsOf = (eid: string) => edits.find((e) => e.id === eid)?.workspaceId ?? null;
+  const [wsId, setWsId] = useState<string | null>(initialWorkspace ?? wsOf(editId) ?? workspaces[0]?.id ?? null);
+  const pages = useMemo(() => (wsId ? allPages.filter((p) => p.workspaceId === wsId) : allPages), [allPages, wsId]);
+  const activeIn = (ws: string | null) => allPages.filter((p) => p.active && (!ws || p.workspaceId === ws)).map((p) => p.id);
+  const [selected, setSelected] = useState<string[]>(() => initialPages ?? activeIn(initialWorkspace ?? wsOf(editId) ?? workspaces[0]?.id ?? null));
+  const pickWorkspace = (ws: string | null) => { setWsId(ws); setSelected(activeIn(ws)); };
+  const pickEdit = (id: string) => {
+    setEditId(id);
+    const ws = wsOf(id);
+    if (ws && ws !== wsId) pickWorkspace(ws);
+  };
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
   const [tags, setTags] = useState("");
@@ -118,7 +132,7 @@ export function Composer({ edits, pages, initialEditId, initialPages }: { edits:
         action={<LinkButton href="/library" variant="primary">Go to Library</LinkButton>} />
     );
   }
-  if (pages.length === 0) {
+  if (allPages.length === 0) {
     return (
       <EmptyState icon={<CalendarClock className="h-5 w-5" />} title="Add your Pages first"
         text="The Composer spreads each video across your Pages, with a unique time and caption per Page."
@@ -143,7 +157,7 @@ export function Composer({ edits, pages, initialEditId, initialPages }: { edits:
             } />
           <div className="grid max-h-[340px] grid-cols-3 gap-3 overflow-y-auto p-5 sm:grid-cols-5 lg:grid-cols-6">
             {filtered.map((e) => (
-              <button key={e.id} type="button" onClick={() => setEditId(e.id)} className="group text-left">
+              <button key={e.id} type="button" onClick={() => pickEdit(e.id)} className="group text-left">
                 <div className={cn("relative aspect-[9/16] overflow-hidden rounded-lg border bg-bg-soft transition",
                   e.id === editId ? "border-volt ring-2 ring-volt/40" : "border-border group-hover:border-border-strong")}>
                   {e.thumbUrl && <img src={e.thumbUrl} alt="" className="h-full w-full object-cover" />}
@@ -165,7 +179,23 @@ export function Composer({ edits, pages, initialEditId, initialPages }: { edits:
                 <Button size="sm" variant="ghost" onClick={() => setSelected([])}>None</Button>
               </div>
             } />
+          {workspaces.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-5 py-3">
+              <span className="mr-1 text-xs text-subtle">Workspace</span>
+              {workspaces.map((w) => (
+                <button key={w.id} type="button" onClick={() => pickWorkspace(w.id)}
+                  className={cn("rounded-md px-2.5 py-1 text-[12px] transition", wsId === w.id ? "bg-volt/15 text-fg ring-1 ring-volt/40" : "text-muted hover:text-fg")}>
+                  {w.name}
+                </button>
+              ))}
+              <button type="button" onClick={() => pickWorkspace(null)}
+                className={cn("rounded-md px-2.5 py-1 text-[12px] transition", wsId === null ? "bg-volt/15 text-fg ring-1 ring-volt/40" : "text-subtle hover:text-fg")}>
+                All Pages
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 p-5">
+            {pages.length === 0 && <span className="text-xs text-subtle">No Pages in this workspace.</span>}
             {pages.map((p) => {
               const on = selected.includes(p.id);
               return (
