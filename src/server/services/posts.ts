@@ -19,6 +19,7 @@ import { getSchedulerRules } from "./settings";
 import { ownedBy } from "../scope";
 import { hiddenFilter } from "../vault";
 import { countDescriptionUse, pickDescriptions } from "./content";
+import { listWorkspaces } from "./workspaces";
 
 const { posts, postTargets, pages, renders, edits, videos } = schema;
 export type Post = typeof posts.$inferSelect;
@@ -164,12 +165,13 @@ async function planTimes(list: Page[], schedule: ScheduleInput, seed: string, ex
   return times;
 }
 
-function captionsFor(post: { caption: string; hashtags: string[]; seed: string }, list: Page[]) {
+async function captionsFor(post: { caption: string; hashtags: string[]; seed: string }, list: Page[]) {
+  const wss = new Map((await listWorkspaces()).map((w) => [w.id, w]));
   return buildCaptions({
     template: post.caption,
     hashtags: post.hashtags,
     seed: post.seed,
-    pages: list.map((p) => ({ id: p.id, name: p.name, hashtags: p.hashtags })),
+    pages: list.map((p) => ({ id: p.id, name: p.name, hashtags: p.hashtags, link: p.workspaceId ? wss.get(p.workspaceId)?.productLink : null, keyword: p.workspaceId ? wss.get(p.workspaceId)?.ctaKeyword : null })),
   });
 }
 
@@ -182,10 +184,10 @@ export async function previewPost(raw: PostInput) {
   const seed = input.seed ?? `preview:${edit.id}:${hash32(input.caption)}`;
   const hashtags = input.hashtags.map(normalizeTag).filter(Boolean);
   const times = await planTimes(list, input.schedule, seed);
-  const caps = captionsFor({ caption: input.caption, hashtags, seed }, list);
+  const caps = await captionsFor({ caption: input.caption, hashtags, seed }, list);
   if (!input.caption.trim()) {
     const picked = await pickDescriptions(list, seed);
-    for (const p of list) if (picked[p.id]) caps[p.id] = captionsFor({ caption: picked[p.id].text, hashtags, seed }, [p])[p.id];
+    for (const p of list) if (picked[p.id]) caps[p.id] = (await captionsFor({ caption: picked[p.id].text, hashtags, seed }, [p]))[p.id];
   }
   const plan = await renderPlan(edit, list, fixedRender);
   const rules = await getSchedulerRules();
@@ -228,14 +230,14 @@ export async function createPost(raw: PostInput) {
   const seed = input.seed ?? postId;
   const hashtags = input.hashtags.map(normalizeTag).filter(Boolean);
   const times = await planTimes(list, input.schedule, seed);
-  const caps = captionsFor({ caption: input.caption, hashtags, seed }, list);
+  const caps = await captionsFor({ caption: input.caption, hashtags, seed }, list);
   // Fara text scris: fiecare Pagina primeste o descriere din workspace-ul ei (Content > Post descriptions).
   const usedDescriptions: string[] = [];
   if (!input.caption.trim()) {
     const picked = await pickDescriptions(list, seed);
     const withDesc = list.filter((p) => picked[p.id]);
     for (const p of withDesc) {
-      const one = captionsFor({ caption: picked[p.id].text, hashtags, seed }, [p]);
+      const one = await captionsFor({ caption: picked[p.id].text, hashtags, seed }, [p]);
       caps[p.id] = one[p.id];
       usedDescriptions.push(picked[p.id].id);
     }
@@ -437,7 +439,7 @@ export async function updatePost(id: string, raw: z.input<typeof postUpdateInput
   if (data.caption !== undefined || data.hashtags !== undefined) {
     const targets = await db.select().from(postTargets).where(and(eq(postTargets.postId, id), inArray(postTargets.status, EDITABLE)));
     const list = (await Promise.all(targets.map((t) => getPage(t.pageId)))).filter((p): p is Page => !!p);
-    const caps = captionsFor(next, list);
+    const caps = await captionsFor(next, list);
     for (const t of targets) {
       if (caps[t.pageId] != null) await db.update(postTargets).set({ caption: caps[t.pageId] }).where(eq(postTargets.id, t.id));
     }

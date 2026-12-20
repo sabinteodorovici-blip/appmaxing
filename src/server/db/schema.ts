@@ -47,6 +47,10 @@ export const workspaces = pgTable(
     name: text("name").notNull(),
     color: text("color").notNull().default("#b8ff3c"),
     notes: text("notes"),
+    /** Linkul produsului; inlocuieste {{link}} in descrieri. Gol = randurile cu {{link}} dispar. */
+    productLink: text("product_link"),
+    /** Cuvantul din CTA ("Comment PUP"); inlocuieste {{keyword}} in descrieri. */
+    ctaKeyword: text("cta_keyword"),
     createdAt: ms("created_at").notNull().$defaultFn(now),
   },
   (t) => [index("workspaces_owner_idx").on(t.ownerId)],

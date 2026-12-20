@@ -45,3 +45,18 @@ describe("nume emoji Apple", () => {
     expect(appleNames("❄️")).toEqual(["2744-fe0f.png", "2744.png"]);
   });
 });
+
+import { fillLink, fillVars } from "@/lib/caption-variant";
+describe("fillLink", () => {
+  it("replaces {{link}} or drops the line", () => {
+    const t = 'Comment "PUP" 👇\nClick here to get yours 👉 {{link}}';
+    expect(fillLink(t, "https://x.com/p")).toBe('Comment "PUP" 👇\nClick here to get yours 👉 https://x.com/p');
+    expect(fillLink(t, null)).toBe('Comment "PUP" 👇');
+    expect(fillLink(t + "\n{{ link }}", "")).toBe('Comment "PUP" 👇');
+  });
+});
+describe("fillVars", () => {
+  it("fills keyword and drops missing link", () => {
+    expect(fillVars('Comment "{{keyword}}" 👇\nClick 👉 {{link}}', { keyword: "PUP", link: null })).toBe('Comment "PUP" 👇');
+  });
+});

@@ -16,6 +16,8 @@ export const workspaceInput = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
   notes: z.string().max(2000).nullish(),
+  productLink: z.string().trim().max(500).nullish(),
+  ctaKeyword: z.string().trim().max(40).nullish(),
 });
 
 export async function listWorkspaces() {
@@ -43,6 +45,8 @@ export async function createWorkspace(raw: z.input<typeof workspaceInput>) {
       name: data.name,
       color: data.color ?? WORKSPACE_COLORS[existing.length % WORKSPACE_COLORS.length],
       notes: data.notes ?? null,
+      productLink: data.productLink || null,
+      ctaKeyword: data.ctaKeyword || null,
     });
   return (await getWorkspace(id))!;
 }
