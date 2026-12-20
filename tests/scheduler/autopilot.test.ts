@@ -79,3 +79,16 @@ describe("autopilot: rotatie clipuri pe Pagina", async () => {
     expect(order[0].lastUse).toBeLessThanOrEqual(order[4].lastUse!);
   });
 });
+
+describe("incalzire: warmup ca zi", async () => {
+  const { runMigrations } = await import("@/server/db/client");
+  const { createPage, updatePage } = await import("@/server/services/pages");
+  it("warmup: 2 = azi e ziua 2", async () => {
+    await runMigrations();
+    const p = await createPage({ name: "Day2" });
+    const before = Date.now();
+    const u = await updatePage(p.id, { warmup: 2 });
+    expect(Math.abs(u!.warmupFrom! - (before - 86_400_000))).toBeLessThan(5_000);
+    expect((await updatePage(p.id, { warmup: false }))!.warmupFrom).toBeNull();
+  });
+});

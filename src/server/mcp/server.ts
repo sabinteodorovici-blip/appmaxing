@@ -861,7 +861,11 @@ export function createAppMaxingMcp(opts: McpOptions) {
       repurpose: z.boolean().optional(),
       autopilot: z.boolean().optional().describe("Pagina isi umple singura coada rotind clipurile alocate (assign_content), postsPerDay pe zi"),
       postsPerDay: z.number().int().min(1).max(50).optional(),
-      warmup: z.boolean().optional().describe("Incalzire Pagina noua (1, 2, 3, 3, 3, 3 postari pe zi, apoi postsPerDay): true = porneste de azi, false = sari peste. Porneste singura cand autopilotul e pornit pe o Pagina fara postari publicate."),
+      // Unii clienti MCP trimit "true"/"2" ca text: acceptam si asa.
+      warmup: z
+        .preprocess((v) => (v === "true" ? true : v === "false" ? false : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : v), z.union([z.boolean(), z.number().int().min(1).max(6)]))
+        .optional()
+        .describe("Incalzire Pagina noua (1, 2, 3, 3, 3, 3 postari pe zi, apoi postsPerDay): true = porneste de azi, false = sari peste, 1-6 = azi e ziua N a incalzirii. Porneste singura cand autopilotul e pornit pe o Pagina fara postari publicate."),
     },
     async ({ pageId, ...rest }) => {
       const clean = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));

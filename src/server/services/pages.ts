@@ -91,10 +91,11 @@ async function hasPublished(pageId: string) {
 }
 
 /**
- * warmup: true = (re)porneste incalzirea de azi, false = sare peste incalzire.
+ * warmup: true = (re)porneste incalzirea de azi, false = sare peste incalzire,
+ * numar N (1-6) = azi e ziua N a incalzirii (pentru Pagini care au postat deja cateva zile).
  * Fara warmup: la pornirea autopilotului pe o Pagina noua (fara postari publicate) incalzirea porneste singura.
  */
-export async function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean; warmup?: boolean }) {
+export async function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean; warmup?: boolean | number }) {
   const { regenerateSalt, warmup, ...rest } = input;
   // partial() din zod pune valorile implicite si pentru campurile lipsa: pastram doar ce s-a trimis.
   const parsed = pageInput.partial().parse(rest);
@@ -106,6 +107,7 @@ export async function updatePage(id: string, input: Partial<z.input<typeof pageI
   const patch: Partial<Page> = { ...data };
   if (regenerateSalt) patch.variantSalt = crypto.randomUUID().slice(0, 8);
   if (warmup === true) patch.warmupFrom = Date.now();
+  else if (typeof warmup === "number" && warmup >= 1) patch.warmupFrom = Date.now() - (Math.floor(warmup) - 1) * 86_400_000;
   else if (warmup === false) patch.warmupFrom = null;
   else if (data.autopilot && !before.autopilot && before.warmupFrom == null && !(await hasPublished(id))) patch.warmupFrom = Date.now();
   if (Object.keys(patch).length) await getDb().update(pages).set(patch).where(eq(pages.id, id));
