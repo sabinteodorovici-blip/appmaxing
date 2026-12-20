@@ -30,7 +30,7 @@ export function Composer({ edits, pages, initialEditId, initialPages }: { edits:
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<string[]>(initialPages ?? pages.filter((p) => p.active).map((p) => p.id));
   const [title, setTitle] = useState("");
-  const [caption, setCaption] = useState("{Wait for it|You need to see this|This changed everything} 👀\n{Link in bio|Get yours today|Tap the link} 🔥");
+  const [caption, setCaption] = useState("");
   const [tags, setTags] = useState("");
   const [firstComment, setFirstComment] = useState("");
   const [mode, setMode] = useState<Mode>("auto");
@@ -48,6 +48,7 @@ export function Composer({ edits, pages, initialEditId, initialPages }: { edits:
   const filtered = useMemo(() => edits.filter((e) => `${e.name} ${e.videoTitle}`.toLowerCase().includes(q.toLowerCase())), [edits, q]);
   const variants = spinCount(caption);
   const hashtags = parseTags(tags);
+  const pageTags = useMemo(() => [...new Set(pages.filter((p) => selected.includes(p.id)).flatMap((p) => p.hashtags))], [pages, selected]);
 
   const schedule = useMemo(() => {
     if (mode === "draft") return { mode: "draft" as const };
@@ -184,17 +185,18 @@ export function Composer({ edits, pages, initialEditId, initialPages }: { edits:
         <Card>
           <CardHeader title="3 · Text" subtitle="Spintax: {option 1|option 2}. {{page}} = the Page name. Each Page gets a different combination." />
           <div className="grid gap-4 p-5">
-            <Field label="Caption" hint={variants > 1 ? `${variants.toLocaleString("en-GB")} combinations` : "no variation: add {a|b}"}>
-              <Textarea rows={5} value={caption} onChange={(e) => setCaption(e.target.value)} className="font-mono text-[13px]" />
+            <Field label="Caption" hint={!caption.trim() ? "empty = each Page gets a Post description from its workspace" : variants > 1 ? `${variants.toLocaleString("en-GB")} combinations` : "no variation: add {a|b}"}>
+              <Textarea rows={5} value={caption} onChange={(e) => setCaption(e.target.value)} className="font-mono text-[13px]"
+                placeholder={"Leave empty to use the workspace's Post descriptions (CTA, emoji), one per Page.\nOr write your own: {Wait for it|You need to see this} 👀"} />
             </Field>
-            {variants < selected.length && (
+            {caption.trim() !== "" && variants < selected.length && (
               <p className="-mt-2 flex items-center gap-1.5 text-xs text-warn">
                 <AlertTriangle className="h-3.5 w-3.5" /> You have {selected.length} Pages but only {variants} text combinations; some Pages will differ only by hashtags.
               </p>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Hashtags" hint={`${hashtags.length} · shuffled per Page, plus the Page's own`}>
-                <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="#gadgets #tiktokmademebuyit #deals" />
+              <Field label="Hashtags" hint={`${hashtags.length} extra · plus the Page's own (${pageTags.length})`}>
+                <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={pageTags.length ? `Page's own: ${pageTags.join(" ")}` : "#gadgets #tiktokmademebuyit #deals"} />
               </Field>
               <Field label="Internal title" hint="optional">
                 <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={edit?.name ?? ""} />
