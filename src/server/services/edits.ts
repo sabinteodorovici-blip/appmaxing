@@ -13,8 +13,8 @@ export type Edit = typeof edits.$inferSelect;
 export function defaultHooks(angles: string[] = []): HookItem[] {
   // Daca produsul are unghiuri de vanzare, primul devine hook-ul, restul variante (alese per Pagina).
   const [first, ...rest] = angles.map((a) => a.trim()).filter(Boolean);
-  if (first) return [{ id: "h1", text: first, variants: rest.slice(0, 20), startMs: 0, endMs: null }];
-  return [{ id: "h1", text: "Wait until you see this", variants: [], startMs: 0, endMs: null }];
+  if (first) return [{ id: "h1", text: first, variants: rest.slice(0, 20), startMs: 0, endMs: null, y: null, align: "center" }];
+  return [{ id: "h1", text: "Wait until you see this", variants: [], startMs: 0, endMs: null, y: null, align: "center" }];
 }
 
 export async function createEdit(videoId: string, templateId?: string | null) {

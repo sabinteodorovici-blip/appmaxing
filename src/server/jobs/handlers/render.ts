@@ -8,8 +8,8 @@ import { buildRenderArgs } from "../../media/graph";
 import { ffmpeg } from "../../media/ffmpeg";
 import { probe } from "../../media/ffprobe";
 import { makeThumbnail } from "../../media/ingest";
-import { buildAss, buildHookProbeAss, hookBody, resolveHookEvents } from "../../media/ass/build";
-import { planEmojiOverlays } from "../../media/emoji";
+import { buildAss, buildBlockProbeAss, buildHookProbeAss, hookBody, layoutHookBlocks, resolveHookEvents } from "../../media/ass/build";
+import { planEmojiOverlays, probeBox } from "../../media/emoji";
 import { groupLines, mapWords } from "@/lib/captions";
 import { effectiveWords } from "../../services/transcripts";
 import { getAsset } from "../../services/assets";
@@ -64,12 +64,15 @@ export async function handleRender({ job, signal, progress }: JobContext) {
 
     const words = mapWords(await effectiveWords(video.id), plan.trimStartMs, plan.trimEndMs, plan.speed);
     const lines = groupLines(words, spec.captions.maxWords, spec.captions.maxLineMs);
-    const hooks = resolveHookEvents(edit.hooks, variant.hookTexts, plan.outDurationMs);
+    let n = 0;
+    const hooks = await layoutHookBlocks(spec, resolveHookEvents(edit.hooks, variant.hookTexts, plan.outDurationMs), (e) =>
+      probeBox(buildBlockProbeAss(spec, e), `${id}-blk${n++}`),
+    );
     const anim = spec.hook.animation;
     const emojiOverlays = spec.hook.enabled
       ? await planEmojiOverlays({
           hooks,
-          probeAss: (t, only) => buildHookProbeAss(spec, t, only),
+          probeAss: (e, only) => buildHookProbeAss(spec, e, only),
           emojisOf: (t) => hookBody(spec, t, "final").emojis,
           animDelayMs: anim === "pop" ? 260 : anim === "slide" ? 240 : anim === "fade" ? 120 : 0,
           workId: id,

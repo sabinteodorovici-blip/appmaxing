@@ -34,7 +34,7 @@ describe("subtitrari", () => {
     const lines = groupLines(words, 3, 1400);
     const ass = buildAss({ spec, hooks: [{ text: "Hook {bad}", startMs: 0, endMs: 3000 }], lines, durationMs: 5000 });
     expect(ass).toContain("PlayResX: 1080");
-    expect(ass).toContain("HOOK (BAD)");
+    expect(ass).toContain("Hook (bad)");
     expect(ass.match(/,Caption,/g)).toHaveLength(7);
     expect(ass).toContain(`{\\c&H3CFFB8&}THIS{\\c&HFFFFFF&}`);
   });

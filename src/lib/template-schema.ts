@@ -14,17 +14,17 @@ export const cropSchema = z.object({
 export const hookStyleSchema = z.object({
   enabled: z.boolean().default(true),
   y: z.number().min(0).max(1).default(0.16), // pozitia verticala a centrului (0 = sus)
-  font: font.default("Anton"),
-  size: z.number().min(20).max(200).default(84),
+  font: font.default("TikTok Sans ExtraBold"),
+  size: z.number().min(20).max(200).default(82),
   color: hex.default("#FFFFFF"),
   outlineColor: hex.default("#000000"),
-  outlineWidth: z.number().min(0).max(20).default(6),
+  outlineWidth: z.number().min(0).max(20).default(3),
   shadow: z.number().min(0).max(10).default(0),
   box: z.boolean().default(false),
   boxColor: hex.default("#FFFFFF"),
   boxOpacity: z.number().min(0).max(1).default(1),
   boxPadding: z.number().min(0).max(60).default(22),
-  uppercase: z.boolean().default(true),
+  uppercase: z.boolean().default(false),
   maxWidthPct: z.number().min(40).max(100).default(86),
   animation: z.enum(["none", "pop", "fade", "slide"]).default("none"),
 });
@@ -102,6 +102,10 @@ export const hookItemSchema = z.object({
   variants: z.array(z.string().max(200)).default([]),
   startMs: z.number().int().min(0).default(0),
   endMs: z.number().int().min(0).nullable().default(null), // null = pana la final (implicit)
+  // Pozitie proprie (ex. CTA jos): y = centrul pe verticala (0 = sus), null = pozitia hook-ului din stil.
+  y: z.number().min(0).max(1).nullable().optional(),
+  // left = aliniat la stanga, putin inauntru (ca reactiile "Me: 😂" de la competitori).
+  align: z.enum(["center", "left"]).optional(),
 });
 export type HookItem = z.infer<typeof hookItemSchema>;
 
