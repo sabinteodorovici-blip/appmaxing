@@ -788,7 +788,7 @@ export function createAppMaxingMcp(opts: McpOptions) {
 
   tool(
     "update_page_profile",
-    "Bio, linkuri si repurposing pentru o Pagina. repurpose=true: fiecare upload primeste un fisier nou (taiere aleatoare 0.2-1s + mici modificari).",
+    "Bio, linkuri, repurposing si autopilot pentru o Pagina. autopilot=true + postsPerDay: Pagina posteaza singura, rotind clipurile alocate. repurpose=true: fiecare upload primeste un fisier nou (taiere aleatoare 0.2-1s + mici modificari).",
     {
       pageId: z.string(),
       bio: z.string().max(500).nullable().optional(),
@@ -796,12 +796,14 @@ export function createAppMaxingMcp(opts: McpOptions) {
       profileUrl: z.string().max(500).nullable().optional(),
       storyLink: z.string().max(500).nullable().optional(),
       repurpose: z.boolean().optional(),
+      autopilot: z.boolean().optional().describe("Pagina isi umple singura coada rotind clipurile alocate (assign_content), postsPerDay pe zi"),
+      postsPerDay: z.number().int().min(1).max(50).optional(),
     },
     async ({ pageId, ...rest }) => {
       const clean = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
       const p = await pagesSvc.updatePage(pageId, clean);
       if (!p) throw new Error("Pagina inexistenta");
-      return { id: p.id, name: p.name, bio: p.bio, bioLink: p.bioLink, profileUrl: p.profileUrl, storyLink: p.storyLink, repurpose: p.repurpose };
+      return { id: p.id, name: p.name, bio: p.bio, bioLink: p.bioLink, profileUrl: p.profileUrl, storyLink: p.storyLink, repurpose: p.repurpose, autopilot: p.autopilot, postsPerDay: p.postsPerDay };
     },
   );
 

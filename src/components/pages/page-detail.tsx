@@ -24,13 +24,16 @@ function usePatchPage(pageId: string) {
 }
 
 /** Comutatoarele din antet: postare pornita si repurposing. */
-export function PageToggles({ pageId, active, repurpose }: { pageId: string; active: boolean; repurpose: boolean }) {
+export function PageToggles({ pageId, active, repurpose, autopilot }: { pageId: string; active: boolean; repurpose: boolean; autopilot: boolean }) {
   const patch = usePatchPage(pageId);
   return (
     <div className="flex items-center gap-4 rounded-lg border border-border bg-card/70 px-3 py-1.5">
       <Switch checked={active} onChange={(v) => patch({ active: v }, v ? "Posting on" : "Posting paused")} label={<span className="text-[13px]">Posting</span>} />
       <span title="Every upload gets a fresh file: 0.2 to 1s trimmed at random plus tiny speed, zoom and color changes, so the platform sees a new video.">
         <Switch checked={repurpose} onChange={(v) => patch({ repurpose: v }, v ? "Repurposing on: each upload becomes a new video" : "Repurposing off")} label={<span className="text-[13px]">Repurpose</span>} />
+      </span>
+      <span title="The page fills its own queue: it rotates the clips from its Content tab, Posts per day each day.">
+        <Switch checked={autopilot} onChange={(v) => patch(v ? { autopilot: true, repurpose: true } : { autopilot: false }, v ? "Autopilot on: the page rotates its clips (Repurpose turned on too)" : "Autopilot off")} label={<span className="text-[13px]">Autopilot</span>} />
       </span>
     </div>
   );
@@ -79,6 +82,56 @@ export function ProfileCard({ page }: { page: { id: string; bio: string | null; 
 }
 
 export type QueueItem = { id: string; title: string; thumbUrl: string | null; at: number | null; status: string; renderStatus: string | null; caption: string };
+
+/** Autopilot in tab-ul Queue: cate postari pe zi, cate clipuri se rotesc, ordinea urmatoare, Fill now. */
+export function AutopilotCard({ page, status }: {
+  page: { id: string; autopilot: boolean; active: boolean; postsPerDay: number; repurpose: boolean };
+  status: { clips: number; queued: number; target: number; next: string[] };
+}) {
+  const patch = usePatchPage(page.id);
+  const router = useRouter();
+  const toast = useToast();
+  const [perDay, setPerDay] = useState(page.postsPerDay);
+  const [busy, setBusy] = useState(false);
+  const fill = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ added: number }>(`/api/pages/${page.id}/autopilot`, { method: "POST" });
+      toast(r.added ? `${r.added} posts scheduled` : "The queue is already full");
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={cn("mb-5 rounded-xl border p-4", page.autopilot ? "border-volt/40 bg-volt/5" : "border-border bg-card/70")}>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Switch checked={page.autopilot} onChange={(v) => patch(v ? { autopilot: true, repurpose: true } : { autopilot: false }, v ? "Autopilot on" : "Autopilot off")}
+          label={<span className="text-sm font-medium">Autopilot</span>} />
+        <label className="flex items-center gap-2 text-[13px] text-muted">
+          Posts per day
+          <Input type="number" min={1} max={50} value={perDay} onChange={(e) => setPerDay(Number(e.target.value))} className="h-8 w-16 text-[13px]" />
+          {perDay !== page.postsPerDay && perDay >= 1 && <Button size="sm" onClick={() => patch({ postsPerDay: perDay }, "Saved")}>Save</Button>}
+        </label>
+        <span className="text-[13px] text-muted"><b className="text-fg">{status.clips}</b> clips in rotation</span>
+        <span className="text-[13px] text-muted"><b className="text-fg">{status.queued}</b>/{status.target} scheduled</span>
+        <span className="flex-1" />
+        {page.autopilot && <Button size="sm" variant="primary" disabled={busy || !status.clips || !page.active} onClick={fill}>Fill now</Button>}
+      </div>
+      <p className="mt-3 text-xs text-subtle">
+        {!page.autopilot
+          ? "Turn it on and the page posts by itself: it rotates the clips from its Content tab, the least recently used first, and keeps the next 2 days scheduled."
+          : !status.clips
+            ? "No clips to rotate yet. Add clips in the Content tab of this page."
+            : `Rotates ${status.clips} clips, ${page.postsPerDay} a day, keeping the next 2 days scheduled (checked every 5 minutes by the worker on your Mac). Next up: ${status.next.join(", ")}.`}
+        {page.autopilot && !page.active && " Posting is paused, so nothing gets scheduled."}
+        {page.autopilot && !page.repurpose && " Repurpose is off, so the same file gets posted again: turn it on at the top."}
+      </p>
+    </div>
+  );
+}
 
 /** Coada Paginii: postarile programate, cu Post now si Cancel. */
 export function QueueGrid({ items, timezone }: { items: QueueItem[]; timezone: string }) {
