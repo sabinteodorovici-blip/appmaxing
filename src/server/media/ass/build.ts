@@ -2,7 +2,7 @@ import type { TemplateSpec, HookItem } from "@/lib/template-schema";
 import type { CaptionLine } from "@/lib/captions";
 import { OUT_H, OUT_W } from "@/lib/crop";
 import { assColor, assInlineColor, assText, assTime } from "./format";
-import { placeholderDrawing, probeColor, splitEmoji } from "../emoji";
+import { placeholderDrawing, splitEmoji } from "../emoji";
 
 export type HookEvent = { text: string; startMs: number; endMs: number };
 
@@ -13,7 +13,7 @@ export const EMOJI_SCALE = 0.9;
  * Textul unui hook in ASS. Emoji-urile devin patrate: invizibile in randarea finala (peste ele
  * punem PNG-ul) sau colorate, cate o culoare per emoji, in randarea de proba.
  */
-export function hookBody(spec: TemplateSpec, raw: string, mode: "final" | "probe") {
+export function hookBody(spec: TemplateSpec, raw: string, mode: "final" | "probe", only = -1) {
   const hs = spec.hook;
   const text = (hs.uppercase ? raw.toUpperCase() : raw).trim();
   const parts = splitEmoji(text);
@@ -32,7 +32,7 @@ export function hookBody(spec: TemplateSpec, raw: string, mode: "final" | "probe
   for (const p of parts) {
     if (p.kind === "text") out += assText(p.text);
     else {
-      const color = mode === "probe" ? probeColor(n).ass : null;
+      const color = mode === "probe" && n === only ? "&HFFFFFF&" : null;
       out += placeholderDrawing(hs.size * EMOJI_SCALE, color) + restore;
       n++;
     }
@@ -41,11 +41,11 @@ export function hookBody(spec: TemplateSpec, raw: string, mode: "final" | "probe
 }
 
 /** Fisier ASS cu un singur hook, nemiscat, pentru a afla unde ajung emoji-urile. */
-export function buildHookProbeAss(spec: TemplateSpec, text: string) {
+export function buildHookProbeAss(spec: TemplateSpec, text: string, only: number) {
   const hs = spec.hook;
   const x = OUT_W / 2;
   const y = Math.round(hs.y * OUT_H);
-  const { body } = hookBody(spec, text, "probe");
+  const { body } = hookBody(spec, text, "probe", only);
   return header(spec, [`Dialogue: 1,${assTime(0)},${assTime(1000)},Hook,,0,0,0,,{\\pos(${x},${y})}${body}`]);
 }
 

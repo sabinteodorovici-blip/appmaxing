@@ -88,63 +88,50 @@ export async function emojiPng(emoji: string): Promise<string | null> {
 export function placeholderDrawing(size: number, color: string | null) {
   const s = Math.round(size);
   // color null = invizibil (doar ocupa loc). Altfel culoare plina, fara contur, pentru randarea de proba.
-  const look = color ? `\\1c${color}\\1a&H00&\\3a&HFF&\\4a&HFF&\\bord0\\shad0` : `\\1a&HFF&\\3a&HFF&\\4a&HFF&\\bord0\\shad0`;
+  const look = color ? `\\1c${color}\\1a&H00&\\3a&HFF&\\4a&HFF&\\bord0\\shad0\\blur0\\be0` : `\\1a&HFF&\\3a&HFF&\\4a&HFF&\\bord0\\shad0`;
   return `{${look}\\p1}m 0 0 l ${s} 0 ${s} ${s} 0 ${s}{\\p0}`;
 }
 
 export type EmojiBox = { x: number; y: number; w: number; h: number };
 
-/** Culoarea unica (ASS &HBBGGRR&) folosita la proba pentru emoji-ul cu indexul i. */
-export function probeColor(i: number) {
-  const g = (40 + i * 23) % 256;
-  return { ass: `&H00${g.toString(16).padStart(2, "0")}FF&`.toUpperCase(), r: 255, g, b: 0 };
-}
-
 /**
- * Randeaza un singur cadru cu fisierul ASS de proba (fond negru, doar patratele colorate)
- * si intoarce pozitia fiecarui patrat, in ordinea emoji-urilor.
+ * Randeaza un singur cadru cu fisierul ASS de proba (fond negru, text invizibil, doar patratul
+ * cautat alb) si intoarce unde a ajuns patratul. Alb pe negru, citit in tonuri de gri: nu depinde
+ * de conversiile de culoare ale ffmpeg (care difera intre versiuni).
  */
-export async function probeBoxes(assText: string, count: number, workId: string): Promise<(EmojiBox | null)[]> {
+export async function probeBox(assText: string, workId: string): Promise<EmojiBox | null> {
   fs.mkdirSync(storageDirs.work, { recursive: true });
   const assPath = path.join(storageDirs.work, `${workId}.probe.ass`);
-  const rawPath = path.join(storageDirs.work, `${workId}.probe.rgb`);
+  const rawPath = path.join(storageDirs.work, `${workId}.probe.gray`);
   fs.writeFileSync(assPath, assText);
   try {
     await run(config.ffmpeg, [
       "-hide_banner", "-y", "-nostdin", "-loglevel", "error",
       "-f", "lavfi", "-i", `color=c=black:s=${OUT_W}x${OUT_H}:d=1:r=1`,
-      "-vf", `format=rgb24,ass=filename=${escapeFilterValue(assPath)}:fontsdir=${escapeFilterValue(config.fontsDir)}`,
-      "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", rawPath,
+      "-vf", `ass=filename=${escapeFilterValue(assPath)}:fontsdir=${escapeFilterValue(config.fontsDir)}`,
+      "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", rawPath,
     ]);
-    const buf = fs.readFileSync(rawPath);
-    return findBoxes(buf, OUT_W, OUT_H, count);
+    return findBox(fs.readFileSync(rawPath), OUT_W, OUT_H);
   } finally {
     fs.rmSync(assPath, { force: true });
     fs.rmSync(rawPath, { force: true });
   }
 }
 
-export function findBoxes(buf: Buffer, w: number, h: number, count: number): (EmojiBox | null)[] {
-  const want = Array.from({ length: count }, (_, i) => probeColor(i));
-  const b = want.map(() => ({ x0: Infinity, y0: Infinity, x1: -1, y1: -1 }));
+/** Dreptunghiul pixelilor luminosi (>128) dintr-un cadru gri. */
+export function findBox(buf: Buffer, w: number, h: number): EmojiBox | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) {
+    const row = y * w;
     for (let x = 0; x < w; x++) {
-      const o = (y * w + x) * 3;
-      if (buf[o] < 200 || buf[o + 2] > 60) continue;
-      const gv = buf[o + 1];
-      for (let i = 0; i < want.length; i++) {
-        if (Math.abs(gv - want[i].g) <= 4) {
-          const q = b[i];
-          if (x < q.x0) q.x0 = x;
-          if (y < q.y0) q.y0 = y;
-          if (x > q.x1) q.x1 = x;
-          if (y > q.y1) q.y1 = y;
-          break;
-        }
-      }
+      if (buf[row + x] <= 128) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
     }
   }
-  return b.map((q) => (q.x1 < 0 ? null : { x: q.x0, y: q.y0, w: q.x1 - q.x0 + 1, h: q.y1 - q.y0 + 1 }));
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
 /**
@@ -153,7 +140,7 @@ export function findBoxes(buf: Buffer, w: number, h: number, count: number): (Em
  */
 export async function planEmojiOverlays(args: {
   hooks: { text: string; startMs: number; endMs: number }[];
-  probeAss: (text: string) => string;
+  probeAss: (text: string, only: number) => string;
   emojisOf: (text: string) => string[];
   animDelayMs: number;
   workId: string;
@@ -163,9 +150,8 @@ export async function planEmojiOverlays(args: {
   for (const h of args.hooks) {
     if (!h.text.trim() || !hasEmoji(h.text) || h.endMs <= h.startMs) continue;
     const emojis = args.emojisOf(h.text);
-    const boxes = await probeBoxes(args.probeAss(h.text), emojis.length, `${args.workId}-${k++}`);
     for (let i = 0; i < emojis.length; i++) {
-      const b = boxes[i];
+      const b = await probeBox(args.probeAss(h.text, i), `${args.workId}-${k++}`);
       if (!b) continue;
       const png = await emojiPng(emojis[i]);
       if (!png) continue;

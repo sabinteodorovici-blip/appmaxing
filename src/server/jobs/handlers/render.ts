@@ -69,7 +69,7 @@ export async function handleRender({ job, signal, progress }: JobContext) {
     const emojiOverlays = spec.hook.enabled
       ? await planEmojiOverlays({
           hooks,
-          probeAss: (t) => buildHookProbeAss(spec, t),
+          probeAss: (t, only) => buildHookProbeAss(spec, t, only),
           emojisOf: (t) => hookBody(spec, t, "final").emojis,
           animDelayMs: anim === "pop" ? 260 : anim === "slide" ? 240 : anim === "fade" ? 120 : 0,
           workId: id,
