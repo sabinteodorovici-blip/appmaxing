@@ -55,6 +55,11 @@ async function s3() {
       requestChecksumCalculation: "WHEN_REQUIRED",
       responseChecksumValidation: "WHEN_REQUIRED",
       credentials: { accessKeyId: config.s3.accessKeyId, secretAccessKey: config.s3.secretAccessKey },
+      // Fara timeout, un download/upload R2 care se agata tinea jobul de randare blocat la nesfarsit
+      // (worker la 0% CPU, ambele locuri ocupate). requestTimeout = cat poate sta socket-ul fara date;
+      // dupa el SDK-ul reincearca (maxAttempts).
+      requestHandler: { connectionTimeout: 10_000, requestTimeout: 60_000 },
+      maxAttempts: 4,
     });
   }
   return g.__appmaxingS3;
