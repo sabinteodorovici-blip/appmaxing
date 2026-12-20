@@ -68,8 +68,12 @@ async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
 }
 
 async function facebookPostStats(videoId: string, token: string) {
-  const [insights, counts] = await Promise.all([
-    safe(() => graphGet<Insight>(`${videoId}/video_insights`, { metric: "fb_reels_total_plays,total_video_views" }, token)),
+  // Fiecare metrica separat: daca una nu e valida pentru Reel (ex. total_video_views), Meta respinge tot apelul.
+  const one = (m: string) => safe(() => graphGet<Insight>(`${videoId}/video_insights`, { metric: m }, token));
+  const [plays, blue, total, counts] = await Promise.all([
+    one("fb_reels_total_plays"),
+    one("blue_reels_play_count"),
+    one("total_video_views"),
     safe(() =>
       graphGet<{ likes?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } } }>(
         videoId,
@@ -78,7 +82,7 @@ async function facebookPostStats(videoId: string, token: string) {
       ),
     ),
   ]);
-  const views = insights ? (firstValue(insights, "fb_reels_total_plays") ?? firstValue(insights, "total_video_views")) : null;
+  const views = (plays && firstValue(plays)) ?? (blue && firstValue(blue)) ?? (total && firstValue(total)) ?? null;
   return { views, likes: counts?.likes?.summary?.total_count ?? null, comments: counts?.comments?.summary?.total_count ?? null };
 }
 
