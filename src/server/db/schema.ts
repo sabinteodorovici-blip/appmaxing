@@ -184,6 +184,8 @@ export const pages = pgTable("pages", {
   storyLink: text("story_link"),
   // Repurposing: fiecare upload primeste o varianta noua (taiere aleatoare 0.2-1s + mici modificari)
   repurpose: boolean("repurpose").notNull().default(false),
+  // Autopilot: Pagina isi umple singura coada din clipurile alocate (tab Content), prin rotatie, postsPerDay pe zi
+  autopilot: boolean("autopilot").notNull().default(false),
   // Pagina ascunsa: apare doar pentru admin, dupa deblocarea cu parola secundara (ADMIN_VAULT_PASSWORD)
   hidden: boolean("hidden").notNull().default(false),
   // Shopify (optional): magazinul legat de Pagina, pentru vanzari

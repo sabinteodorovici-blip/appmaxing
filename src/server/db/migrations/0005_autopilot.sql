@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "autopilot" boolean DEFAULT false NOT NULL;

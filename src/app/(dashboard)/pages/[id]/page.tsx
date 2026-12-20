@@ -10,7 +10,8 @@ import { Avatar, GoalBar, LinkTabs } from "@/components/analytics/bits";
 import { ConnectCta, RefreshStatsButton } from "@/components/analytics/actions";
 import { PageSettings } from "@/components/pages/page-settings";
 import { ShopifyCard } from "@/components/pages/shopify-card";
-import { PageContentGrid, PageToggles, ProfileCard, QueueGrid } from "@/components/pages/page-detail";
+import { AutopilotCard, PageContentGrid, PageToggles, ProfileCard, QueueGrid } from "@/components/pages/page-detail";
+import { autopilotStatus } from "@/server/services/autopilot";
 import { dayKeys, followerHistory, pageStats } from "@/server/services/analytics";
 import { getPage } from "@/server/services/pages";
 import { listTemplates } from "@/server/services/templates";
@@ -132,8 +133,10 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
       </div>
     );
   } else if (tab === "queue") {
+    const ap = await autopilotStatus(id, page.postsPerDay);
     body = (
       <>
+        <AutopilotCard page={{ id: page.id, autopilot: page.autopilot, active: page.active, postsPerDay: page.postsPerDay, repurpose: page.repurpose }} status={ap} />
         <div className="mb-4 flex items-center justify-between">
           <div className="text-sm font-medium">Ready to post <span className="ml-1 text-subtle">{queue.length}</span></div>
           <LinkButton size="sm" variant="secondary" href={`/composer?page=${page.id}`}>Schedule more</LinkButton>
@@ -219,12 +222,13 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
               {s.workspaceName && <Link href={`/workspaces/${page.workspaceId}`} className="flex items-center gap-1.5 hover:text-fg"><span className="h-2 w-2 rounded-full" style={{ background: s.workspaceColor ?? undefined }} />{s.workspaceName}</Link>}
               {s.connected ? <Badge tone="ok">Connected</Badge> : <Badge tone={page.externalId ? "danger" : "neutral"}>{page.externalId ? "Reconnect needed" : "Not connected"}</Badge>}
               {page.repurpose && <Badge tone="violet"><Repeat2 className="h-3 w-3" />Repurposing</Badge>}
+              {page.autopilot && <Badge tone="volt">Autopilot · {page.postsPerDay}/day</Badge>}
               {page.hidden && <Badge tone="violet">Hidden</Badge>}
             </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <PageToggles pageId={page.id} active={page.active} repurpose={page.repurpose} />
+          <PageToggles pageId={page.id} active={page.active} repurpose={page.repurpose} autopilot={page.autopilot} />
           <RefreshStatsButton />
           {!s.connected && (page.platform === "facebook" || page.platform === "instagram") && <ConnectCta label="Connect" workspaceId={page.workspaceId ?? undefined} />}
           <LinkButton size="sm" variant="primary" href={`/composer?page=${page.id}`}>Schedule post</LinkButton>
