@@ -57,6 +57,13 @@
       "when": 1797737314573,
       "tag": "0007_jobs_prune_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797784773574,
+      "tag": "0008_warmup",
+      "breakpoints": true
     }
   ]
 }

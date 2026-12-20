@@ -190,6 +190,8 @@ export const pages = pgTable("pages", {
   repurpose: boolean("repurpose").notNull().default(false),
   // Autopilot: Pagina isi umple singura coada din clipurile alocate (tab Content), prin rotatie, postsPerDay pe zi
   autopilot: boolean("autopilot").notNull().default(false),
+  // Incalzire: de cand creste treptat numarul de postari pe zi (1, 2, 3, 3, 3, 3, apoi postsPerDay). Null = fara incalzire
+  warmupFrom: ms("warmup_from"),
   // Pagina ascunsa: apare doar pentru admin, dupa deblocarea cu parola secundara (ADMIN_VAULT_PASSWORD)
   hidden: boolean("hidden").notNull().default(false),
   // Shopify (optional): magazinul legat de Pagina, pentru vanzari

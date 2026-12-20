@@ -35,8 +35,18 @@ describe("autopilot: rotatie clipuri pe Pagina", async () => {
     expect(await db.select().from(schema.posts)).toHaveLength(0);
   });
 
+  it("Pagina noua: incalzirea porneste singura (1 azi + 2 maine)", async () => {
+    await assignContentToPages([otherId], vids);
+    const p = await updatePage(otherId, { autopilot: true });
+    expect(p!.warmupFrom).not.toBeNull();
+    const [r] = await runAutopilot({ pageId: otherId });
+    expect(r.queued + r.added).toBe(3);
+    await updatePage(otherId, { autopilot: false });
+    await db.delete(schema.postTargets).where(eq(schema.postTargets.pageId, otherId));
+  });
+
   it("umple 2 zile x 4 pe zi, rotind cele 5 clipuri", async () => {
-    await updatePage(pageId, { autopilot: true });
+    await updatePage(pageId, { autopilot: true, warmup: false });
     const [r] = await runAutopilot();
     expect(r.added).toBe(8);
     const targets = await db.select().from(schema.postTargets).where(eq(schema.postTargets.pageId, pageId));

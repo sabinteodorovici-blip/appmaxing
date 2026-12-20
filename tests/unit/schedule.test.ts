@@ -101,3 +101,27 @@ describe("caption unic", () => {
     expect(parseTags("gadget, #tech ##fyp tech")).toEqual(["#gadget", "#tech", "#fyp"]);
   });
 });
+
+describe("incalzire Pagina noua", async () => {
+  const { planPost, dailyLimit, warmupDay, WARMUP_RAMP } = await import("@/lib/schedule");
+  const { localDayKey } = await import("@/lib/timezone");
+  const start = Date.UTC(2027, 0, 4, 6, 0); // 08:00 Bucuresti
+  const page = { id: "p", postsPerDay: 4, minGapMinutes: 60, activeFrom: 480, activeTo: 1320, timezone: "Europe/Bucharest", warmupFrom: start };
+
+  it("rampa 1, 2, 3, 3, 3, 3, apoi postsPerDay", () => {
+    const perDay = Array.from({ length: 9 }, (_, d) => dailyLimit(page, start + d * 86_400_000));
+    expect(perDay).toEqual([1, 2, 3, 3, 3, 3, 4, 4, 4]);
+    expect(warmupDay(page, start + 6 * 86_400_000)).toBeNull();
+    expect(dailyLimit({ ...page, warmupFrom: null }, start)).toBe(4);
+    expect(dailyLimit({ ...page, postsPerDay: 2 }, start + 3 * 86_400_000)).toBe(2);
+    expect(WARMUP_RAMP.length).toBe(6);
+  });
+
+  it("planificatorul respecta rampa", () => {
+    const existing: { pageId: string; at: number }[] = [];
+    for (let i = 0; i < 16; i++) existing.push(...planPost({ pages: [page], existing, startAt: start, seed: `w${i}` }));
+    const counts = new Map<string, number>();
+    for (const s of existing) counts.set(localDayKey(s.at, page.timezone), (counts.get(localDayKey(s.at, page.timezone)) ?? 0) + 1);
+    expect([...counts.values()].slice(0, 7)).toEqual([1, 2, 3, 3, 3, 3, 1]);
+  });
+});

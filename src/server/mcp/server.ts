@@ -861,12 +861,13 @@ export function createAppMaxingMcp(opts: McpOptions) {
       repurpose: z.boolean().optional(),
       autopilot: z.boolean().optional().describe("Pagina isi umple singura coada rotind clipurile alocate (assign_content), postsPerDay pe zi"),
       postsPerDay: z.number().int().min(1).max(50).optional(),
+      warmup: z.boolean().optional().describe("Incalzire Pagina noua (1, 2, 3, 3, 3, 3 postari pe zi, apoi postsPerDay): true = porneste de azi, false = sari peste. Porneste singura cand autopilotul e pornit pe o Pagina fara postari publicate."),
     },
     async ({ pageId, ...rest }) => {
       const clean = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
       const p = await pagesSvc.updatePage(pageId, clean);
       if (!p) throw new Error("Pagina inexistenta");
-      return { id: p.id, name: p.name, bio: p.bio, bioLink: p.bioLink, profileUrl: p.profileUrl, storyLink: p.storyLink, repurpose: p.repurpose, autopilot: p.autopilot, postsPerDay: p.postsPerDay };
+      return { id: p.id, name: p.name, bio: p.bio, bioLink: p.bioLink, profileUrl: p.profileUrl, storyLink: p.storyLink, repurpose: p.repurpose, autopilot: p.autopilot, postsPerDay: p.postsPerDay, warmupFrom: p.warmupFrom };
     },
   );
 
