@@ -48,7 +48,7 @@ export function WorkspacesTable({ workspaces }: { workspaces: WorkspaceStat[] })
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1">
+        <div className="relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search workspaces" className="h-9 pl-9 text-[13px]" />
         </div>
@@ -79,7 +79,26 @@ export function WorkspacesTable({ workspaces }: { workspaces: WorkspaceStat[] })
           ))}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card/80">
+        <>
+        <div className="md:hidden">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {rows.map((w) => (
+            <Link key={w.id} href={`/workspaces/${w.id}`} className="rounded-xl border border-border bg-card/80 p-5 transition hover:border-border-strong">
+              <div className="flex items-center gap-3">
+                <Avatar name={w.name} color={w.color} />
+                <div className="min-w-0 flex-1"><div className="truncate font-medium">{w.name}</div><div className="text-xs text-subtle">{w.pages} Pages</div></div>
+                <Badge tone={STATUS[w.status][1]}>{STATUS[w.status][0]}</Badge>
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
+                <div><div className="text-xs text-subtle">Today</div><div className="tabular-nums">{w.postedToday}/{w.goalToday}</div></div>
+                <div><div className="text-xs text-subtle">This week</div><div className="tabular-nums">{w.postsInRange} posts</div></div>
+                <div><div className="text-xs text-subtle">Views</div><div className="tabular-nums">{compact(w.viewsInRange)}</div></div>
+              </div>
+            </Link>
+          ))}
+        </div>
+        </div>
+        <div className="hidden overflow-x-auto rounded-xl border border-border bg-card/80 md:block">
           <table className="w-full min-w-[820px] text-sm">
             <thead className="border-b border-border text-left text-[13px] text-muted">
               <tr>
@@ -120,6 +139,7 @@ export function WorkspacesTable({ workspaces }: { workspaces: WorkspaceStat[] })
           </table>
           {rows.length === 0 && <div className="px-5 py-10 text-center text-sm text-muted">No workspaces match.</div>}
         </div>
+        </>
       )}
       <div className="text-center text-xs text-subtle">Showing {rows.length} of {workspaces.length} workspaces</div>
     </div>

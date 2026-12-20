@@ -44,12 +44,12 @@ export function Change({ value }: { value: number | null }) {
 /** Rand de KPI-uri lipite, ca intr-un singur card. */
 export function KpiRow({ items }: { items: Array<{ label: string; value: ReactNode; hint?: ReactNode; change?: number | null }> }) {
   return (
-    <div className="grid overflow-hidden rounded-xl border border-border bg-card/80 sm:grid-cols-2 lg:grid-cols-5">
-      {items.map((k, i) => (
-        <div key={k.label} className={cn("p-5", i > 0 && "border-t border-border sm:border-t-0 lg:border-l")}>
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-5">
+      {items.map((k) => (
+        <div key={k.label} className="bg-card p-4 md:p-5 [&:last-child:nth-child(odd)]:col-span-2 lg:[&:last-child:nth-child(odd)]:col-span-1">
           <div className="text-[13px] text-muted">{k.label}</div>
           <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
-            <span className="font-display text-2xl font-bold tracking-tight tabular-nums">{k.value}</span>
+            <span className="font-display text-xl font-bold md:text-2xl tracking-tight tabular-nums">{k.value}</span>
             {k.change !== undefined && <Change value={k.change ?? null} />}
           </div>
           {k.hint && <div className="mt-1 text-xs text-subtle">{k.hint}</div>}
@@ -62,10 +62,10 @@ export function KpiRow({ items }: { items: Array<{ label: string; value: ReactNo
 /** Taburi ca linkuri (?tab=...). */
 export function LinkTabs({ tabs, active }: { tabs: Array<{ id: string; label: string; href: string; count?: number }>; active: string }) {
   return (
-    <div className="mb-6 flex gap-1 border-b border-border">
+    <div className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] md:mx-0 md:px-0">
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} scroll={false}
-          className={cn("-mb-px border-b-2 px-3 py-2 text-sm transition",
+          className={cn("-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition",
             active === t.id ? "border-volt text-fg" : "border-transparent text-muted hover:text-fg")}>
           {t.label}
           {t.count != null && <span className="ml-1.5 rounded-md bg-card-hover px-1.5 py-0.5 text-[11px] text-muted">{t.count}</span>}

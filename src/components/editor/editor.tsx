@@ -143,15 +143,15 @@ export function Editor(props: {
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 max-w-full items-center gap-3">
           <Link href={`/library/${props.video.id}`} className="rounded-lg p-2 text-muted hover:bg-card hover:text-fg"><ArrowLeft className="h-4 w-4" /></Link>
           <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })}
-            className="min-w-0 rounded-md bg-transparent px-2 py-1 font-display text-xl font-bold tracking-tight outline-none hover:bg-card focus:bg-card" />
-          <span className="flex items-center gap-1 text-xs text-subtle">
+            className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 font-display text-xl sm:flex-none font-bold tracking-tight outline-none hover:bg-card focus:bg-card" />
+          <span className="flex shrink-0 items-center gap-1 text-xs text-subtle">
             {saveState === "saved" ? <><Check className="h-3.5 w-3.5 text-ok" /> Saved</> : saveState === "saving" ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving</> : "Unsaved changes"}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={() => render(null)} disabled={rendering}><Rocket className="h-4 w-4" /> Render master</Button>
           <Button variant="primary" onClick={() => render(wsPages.map((p) => p.id))} disabled={rendering || wsPages.length === 0}
             title={wsPages.length === 0 ? (ws ? "No active Pages in this workspace" : "Add Pages first") : undefined}>
@@ -165,10 +165,10 @@ export function Editor(props: {
 
       <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
         <div>
-          <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Preview 9:16</span>
-              <Select value={previewPage} onChange={(e) => setPreviewPage(e.target.value)} className="h-8 w-44 text-xs">
+          <Card className="p-4 md:p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-subtle">Preview 9:16</span>
+              <Select value={previewPage} onChange={(e) => setPreviewPage(e.target.value)} className="h-8 w-44 min-w-0 text-xs">
                 <option value="master">Master (no variation)</option>
                 {variants.filter((v) => wsPages.some((p) => p.id === v.page.id)).map((v) => <option key={v.page.id} value={v.page.id}>Variant: {v.page.name}</option>)}
               </Select>
@@ -196,16 +196,16 @@ export function Editor(props: {
 
         <div className="space-y-6">
           <Card>
-            <div className="flex flex-wrap items-end gap-3 border-b border-border p-5">
+            <div className="flex flex-wrap items-end gap-3 border-b border-border p-4 md:p-5">
               {!!props.workspaces?.length && (
-                <Field label="Workspace" className="w-48">
+                <Field label="Workspace" className="w-full sm:w-48">
                   <Select value={ws} onChange={(e) => setWs(e.target.value)}>
                     <option value="">All templates</option>
                     {props.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </Select>
                 </Field>
               )}
-              <Field label="Template" className="w-64">
+              <Field label="Template" className="w-full sm:w-64">
                 <Select value={tpl.id} onChange={(e) => setEdit({ ...edit, templateId: e.target.value })}>
                   {props.templates
                     .filter((t) => t.id === tpl.id || !ws || !t.workspaceIds?.length || t.workspaceIds.includes(ws))
@@ -229,7 +229,7 @@ export function Editor(props: {
                 </button>
               ))}
             </div>
-            <div className="grid gap-8 p-5 lg:grid-cols-2">
+            <div className="grid gap-8 p-4 md:p-5 lg:grid-cols-2">
               {tab === "hook" && (
                 <>
                   <HooksPanel hooks={edit.hooks} onChange={(hooks) => setEdit({ ...edit, hooks })} currentMs={outMs} durationMs={d} />

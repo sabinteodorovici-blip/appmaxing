@@ -41,7 +41,7 @@ export function ConnectAccountButton({ workspaces, metaReady }: { workspaces: Ws
   return (
     <>
       <Button size="sm" variant="primary" onClick={() => { setInitialWs(undefined); setOpen(true); }}>
-        <Plug className="h-4 w-4" /> Connect account
+        <Plug className="h-4 w-4" /> <span className="max-sm:hidden">Connect account</span><span className="sm:hidden">Connect</span>
       </Button>
       {open && createPortal(<ConnectDialog workspaces={workspaces} metaReady={metaReady} initialWorkspace={initialWs} onClose={() => setOpen(false)} />, document.body)}
     </>

@@ -15,7 +15,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col gap-2">
+      <div className="pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 right-4 z-50 flex flex-col items-end gap-2 sm:left-auto sm:right-5">
         {items.map((t) => (
           <div key={t.id} className={cn("pointer-events-auto max-w-sm rounded-lg border px-4 py-3 text-sm shadow-2xl backdrop-blur",
             t.tone === "ok" ? "border-volt/30 bg-card/95 text-fg" : "border-danger/40 bg-card/95 text-danger")}>

@@ -11,6 +11,7 @@ import { fmtTime, STATUS_COLOR, type TargetRow } from "./common";
 import { TargetPanel } from "./target-panel";
 
 type View = "month" | "week";
+const DOT: Record<string, string> = { draft: "bg-subtle", scheduled: "bg-volt", publishing: "bg-violet", published: "bg-ok", failed: "bg-danger", canceled: "bg-border-strong" };
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function startOfDay(d: Date) {
@@ -110,13 +111,13 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
           <Button size="sm" variant="ghost" onClick={() => setAnchor(new Date())}>Today</Button>
         </div>
         <h2 className="font-display text-lg font-semibold capitalize">{title}</h2>
-        <div className="ml-auto flex flex-wrap items-center gap-3">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:gap-3">
           <div className="hidden gap-3 text-xs text-muted lg:flex">
             {["scheduled", "published", "failed"].map((s) => (
               <span key={s} className="flex items-center gap-1.5"><span className={cn("h-2.5 w-2.5 rounded-sm border", STATUS_COLOR[s])} />{{ scheduled: "programate", published: "publicate", failed: "esuate" }[s]} {counts[s] ?? 0}</span>
             ))}
           </div>
-          <Select value={pageId} onChange={(e) => setPageId(e.target.value)} className="h-9 w-48 text-[13px]">
+          <Select value={pageId} onChange={(e) => setPageId(e.target.value)} className="h-9 min-w-0 flex-1 text-[13px] sm:w-48 sm:flex-none">
             <option value="">All Pages</option>
             {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
@@ -125,9 +126,48 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
         </div>
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Telefon, saptamana: lista pe zile in loc de 7 coloane inguste */}
+      {view === "week" && (
+        <div className="space-y-3 md:hidden">
+          {range.days.map((d) => {
+            const k = key(d);
+            const list = byDay.get(k) ?? [];
+            return (
+              <Card key={k} className="overflow-hidden">
+                <div className="flex items-center justify-between border-b border-border bg-bg-soft/60 px-3 py-2 text-sm">
+                  <span className="flex items-center gap-2">
+                    <span className={cn("font-medium", k === today && "rounded-md bg-volt px-1.5 text-[#0E0F14]")}>
+                      {d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}
+                    </span>
+                    {k === today && <span className="text-xs text-volt">Today</span>}
+                  </span>
+                  <span className="text-xs text-subtle">{list.length ? `${list.length} ${list.length === 1 ? "post" : "posts"}` : "No posts"}</span>
+                </div>
+                {list.length > 0 && (
+                  <div className="divide-y divide-border">
+                    {list.map((r) => (
+                      <button key={r.target.id} onClick={() => setOpen(r.target.id)}
+                        className="flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-card-hover/60">
+                        {r.videoThumbUrl ? <img src={r.videoThumbUrl} alt="" className="h-11 w-[25px] shrink-0 rounded object-cover" /> : <span className="h-11 w-[25px] shrink-0 rounded bg-card-hover" />}
+                        <span className="w-11 shrink-0 text-sm tabular-nums text-muted">{fmtTime(when(r))}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm">{r.pageName}</span>
+                          <span className="block truncate text-xs text-subtle">{r.postTitle}</span>
+                        </span>
+                        <span className={cn("shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] capitalize", STATUS_COLOR[r.target.status])}>{r.target.status}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Card className={cn("overflow-hidden", view === "week" && "max-md:hidden")}>
         <div className="grid grid-cols-7 border-b border-border bg-bg-soft/60">
-          {WEEKDAYS.map((d) => <div key={d} className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{d}</div>)}
+          {WEEKDAYS.map((d) => <div key={d} className="px-1 py-2 text-center text-[11px] md:px-3 md:text-left font-semibold uppercase tracking-wider text-subtle">{d}</div>)}
         </div>
         <div className="grid grid-cols-7">
           {range.days.map((d) => {
@@ -140,13 +180,21 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
                 onDragOver={(e) => { e.preventDefault(); setDragOver(k); }}
                 onDragLeave={() => setDragOver((x) => (x === k ? null : x))}
                 onDrop={(e) => { e.preventDefault(); setDragOver(null); drop(e.dataTransfer.getData("text/plain"), d); }}
-                className={cn("border-b border-r border-border p-1.5 transition-colors [&:nth-child(7n)]:border-r-0",
-                  view === "week" ? "min-h-[560px]" : "min-h-[120px]", outside && "bg-bg-soft/40", dragOver === k && "bg-volt/5")}>
-                <div className={cn("mb-1 flex items-center justify-between px-1 text-xs", outside ? "text-subtle" : "text-muted")}>
+                className={cn("border-b border-r border-border p-1 transition-colors md:p-1.5 [&:nth-child(7n)]:border-r-0",
+                  view === "week" ? "min-h-[560px]" : "min-h-[64px] md:min-h-[120px]", outside && "bg-bg-soft/40", dragOver === k && "bg-volt/5")}>
+                <div className={cn("mb-1 flex items-center justify-center px-1 text-xs md:justify-between", outside ? "text-subtle" : "text-muted")}>
                   <span className={cn(k === today && "rounded-md bg-volt px-1.5 font-semibold text-[#0E0F14]")}>{d.getDate()}</span>
-                  {list.length > 0 && <span className="text-[10px] text-subtle">{list.length}</span>}
+                  {list.length > 0 && <span className="text-[10px] text-subtle max-md:hidden">{list.length}</span>}
                 </div>
-                <div className="space-y-1">
+                {/* Telefon, luna: doar numarul de postari; apasat deschide saptamana */}
+                {list.length > 0 && (
+                  <button onClick={() => { setAnchor(d); setView("week"); }}
+                    className="flex w-full flex-wrap justify-center gap-0.5 pt-1 md:hidden" aria-label={`${list.length} posts`}>
+                    {list.slice(0, 6).map((r) => <span key={r.target.id} className={cn("h-1.5 w-1.5 rounded-full", DOT[r.target.status] ?? "bg-subtle")} />)}
+                    {list.length > 6 && <span className="w-full text-center text-[10px] leading-none text-subtle">+{list.length - 6}</span>}
+                  </button>
+                )}
+                <div className="space-y-1 max-md:hidden">
                   {list.slice(0, max).map((r) => (
                     <button key={r.target.id} draggable={r.target.status === "scheduled" || r.target.status === "draft"}
                       onDragStart={(e) => e.dataTransfer.setData("text/plain", r.target.id)}
@@ -169,7 +217,7 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
           })}
         </div>
       </Card>
-      <p className="mt-3 text-xs text-subtle">Drag a scheduled post to another day to move it (the time is kept). Times are in your time zone.</p>
+      <p className="mt-3 text-xs text-subtle max-md:hidden">Drag a scheduled post to another day to move it (the time is kept). Times are in your time zone.</p>
 
       {openRow && <TargetPanel key={openRow.target.id + openRow.target.status + openRow.target.scheduledAt} row={openRow} onClose={() => setOpen(null)} onChanged={load} />}
     </>

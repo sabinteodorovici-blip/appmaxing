@@ -122,7 +122,7 @@ export function PagesTable({ pages, workspaces, days = 7, hideWorkspace = false,
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1">
+        <div className="relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Page, handle or workspace" className="h-9 pl-9 text-[13px]" />
         </div>
@@ -156,7 +156,61 @@ export function PagesTable({ pages, workspaces, days = 7, hideWorkspace = false,
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card/80">
+      {/* Telefon: carduri in loc de tabel */}
+      <div className="space-y-3 md:hidden">
+        {groups.map((g) => (
+          <div key={g.id} className="overflow-hidden rounded-xl border border-border bg-card/80">
+            {group && (
+              <button onClick={() => setCollapsed((c) => { const n = new Set(c); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })}
+                className="flex w-full items-center gap-2 border-b border-border bg-bg-soft/60 px-3 py-2 text-sm">
+                {collapsed.has(g.id) ? <ChevronRight className="h-4 w-4 text-subtle" /> : <ChevronDown className="h-4 w-4 text-subtle" />}
+                {g.color ? <Avatar name={g.name} color={g.color} className="h-5 w-5 text-[10px]" /> : <Layers className="h-4 w-4 text-subtle" />}
+                <span className="truncate font-medium">{g.name}</span>
+                <Badge tone="neutral">{g.rows.length} Pages</Badge>
+              </button>
+            )}
+            {!collapsed.has(g.id) && (
+              <div className="divide-y divide-border">
+                {g.rows.map((p) => (
+                  <div key={p.id} className={cn("px-3 py-3", !p.active && "opacity-60")}>
+                    <div className="flex items-center gap-3">
+                      <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Select ${p.name}`} className="accent-[var(--color-volt)]" />
+                      <Link href={`/pages/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                        <Avatar src={p.avatarUrl} name={p.name} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{p.name}</span>
+                          <span className="flex min-w-0 items-center gap-1.5 text-xs text-subtle">
+                            <PlatformIcon platform={p.platform} className="h-3 w-3 shrink-0" /> {PLATFORM_NAMES[p.platform] ?? p.platform}
+                            {p.hidden && <span className="rounded bg-violet/20 px-1.5 text-[10px] font-medium text-[#b9a8ff]">Hidden</span>}
+                            {!hideWorkspace && p.workspaceName && <><span>·</span><span className="truncate">{p.workspaceName}</span></>}
+                          </span>
+                        </span>
+                      </Link>
+                      <div className="shrink-0">
+                        {!p.active ? <Badge tone="neutral">Paused</Badge>
+                          : p.attention && p.attention !== "Nothing scheduled" ? <Badge tone="danger" className="max-w-[120px] truncate">{p.attention}</Badge>
+                          : p.attention ? <Badge tone="warn">{p.attention}</Badge>
+                          : <Badge tone="ok">Active</Badge>}
+                      </div>
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-2 pl-7 text-xs">
+                      <div><div className="text-subtle">Today</div><div className="mt-1 text-sm tabular-nums">{p.postedToday}<span className="text-subtle">/{p.goalToday}</span></div></div>
+                      <div><div className="text-subtle">Views {days}d</div><div className="mt-1 text-sm tabular-nums">{compact(p.viewsInRange)}</div></div>
+                      <div><div className="text-subtle">Followers</div><div className="mt-1 text-sm tabular-nums">{compact(p.followers)}</div></div>
+                    </div>
+                    <div className="mt-2 pl-7 text-xs text-muted">
+                      {p.nextPostAt ? <>Next {timeUntil(p.nextPostAt)} <span className="text-subtle">· {p.upcoming} queued</span></> : p.lastPostAt ? <span className="text-subtle">Last post {timeAgo(p.lastPostAt)}</span> : <span className="text-subtle">Nothing scheduled</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+        {rows.length === 0 && <div className="rounded-xl border border-border bg-card/80 px-5 py-10 text-center text-sm text-muted">No Pages match these filters.</div>}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card/80 md:block">
         <table className="w-full min-w-[960px] text-sm">
           <thead className="border-b border-border text-left text-[13px] text-muted">
             <tr>
