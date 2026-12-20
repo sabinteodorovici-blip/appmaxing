@@ -17,6 +17,8 @@ export const META_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",
+  // Fara ea Meta refuza orice statistica (views pe Reels, reach pe Pagina): "(#200) read_insights permission missing".
+  "read_insights",
   "business_management",
   "instagram_basic",
   "instagram_content_publish",
