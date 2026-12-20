@@ -45,7 +45,9 @@ export async function handlePublish({ job, signal }: JobContext) {
       thumbFile: render.thumbPath ? await storage.fetchLocal(render.thumbPath).catch(() => null) : null,
       caption: t.caption,
       firstComment: post.firstComment,
-      title: post.title,
+      // Titlul postarii e intern (ex. "Produs - Genjutsu v6 (no text)"). Pe Facebook apare public
+      // ca titlu de reel si da de gol ca e automat/AI, asa ca nu-l trimitem.
+      title: "",
       signal,
     });
     await done({ status: "published", publishedAt: Date.now(), externalId: res.externalId, externalUrl: res.url ?? null, publisher: publisher.id, error: null });

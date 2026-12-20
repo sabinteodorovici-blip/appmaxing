@@ -10,6 +10,7 @@ import { schedulerTick } from "@/server/scheduler/tick";
 import { publisherMode } from "@/server/publish";
 import { syncMetaStats } from "@/server/meta/stats";
 import { runAutopilot } from "@/server/services/autopilot";
+import { runOutlierBoost } from "@/server/services/outliers";
 
 const ac = new AbortController();
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
@@ -41,6 +42,8 @@ async function main() {
       { name: "prune-jobs", everyMs: 6 * 3600_000, run: () => pruneFinished() },
       { name: "expire-renders", everyMs: 6 * 3600_000, run: () => expireOldRenderFiles(config.renderRetentionDays) },
       { name: "meta-stats", everyMs: 30 * 60_000, run: async () => void (await syncMetaStats({ maxAgeMs: 25 * 60_000, limit: 500 })) },
+      // Split test automat: dupa ce s-au adus vizualizarile, outlier-ele primesc variatii pe aceeasi Pagina.
+      { name: "outlier-boost", everyMs: 30 * 60_000, run: async () => void (await runOutlierBoost({ log: console.log })) },
       { name: "prune-cache", everyMs: 6 * 3600_000, run: async () => pruneCache(config.cacheRetentionDays) },
     ],
   });

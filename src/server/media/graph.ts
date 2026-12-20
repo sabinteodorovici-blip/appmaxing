@@ -158,9 +158,17 @@ export function buildRenderArgs(args: {
     "-r", String(fps),
     "-c:a", "aac", "-b:a", `${spec.export.audioBitrateK}k`, "-ar", "48000", "-ac", "2",
     "-t", f(t.outDurationMs / 1000, 3),
+    // Fisierul final nu trebuie sa spuna cine l-a facut: generatoarele AI (ex. Higgsfield)
+    // pun C2PA / "made with AI" in fisier, iar Instagram il citeste si limiteaza reach-ul.
+    // Re-encodarea + optiunile de mai jos scot metadatele globale si pe stream, tag-ul de
+    // encoder si SEI-ul x264 (unitatile NAL de tip 6).
     "-map_metadata", "-1",
+    "-map_metadata:s", "-1",
     "-map_chapters", "-1",
     "-fflags", "+bitexact",
+    "-flags:v", "+bitexact",
+    "-flags:a", "+bitexact",
+    "-bsf:v", "filter_units=remove_types=6",
     "-movflags", "+faststart",
     args.output,
   ];
