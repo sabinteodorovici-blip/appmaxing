@@ -97,10 +97,10 @@ export function TemplateEditor({ template, samples, logos: initialLogos, workspa
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 max-w-full items-center gap-3">
           <Link href="/templates" className="rounded-lg p-2 text-muted hover:bg-card hover:text-fg"><ArrowLeft className="h-4 w-4" /></Link>
-          <input value={name} onChange={(e) => setName(e.target.value)} className="rounded-md bg-transparent px-2 py-1 font-display text-xl font-bold outline-none hover:bg-card focus:bg-card" />
-          <span className="flex items-center gap-1 text-xs text-subtle">
+          <input value={name} onChange={(e) => setName(e.target.value)} className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 font-display text-xl font-bold outline-none sm:flex-none hover:bg-card focus:bg-card" />
+          <span className="flex shrink-0 items-center gap-1 text-xs text-subtle">
             {state === "saved" ? <><Check className="h-3.5 w-3.5 text-ok" /> Saved</> : state === "saving" ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving</> : "Unsaved changes"}
           </span>
         </div>
@@ -119,10 +119,10 @@ export function TemplateEditor({ template, samples, logos: initialLogos, workspa
         </div>
       </div>
       <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Sample clip</span>
-            <Select value={sampleId} onChange={(e) => setSampleId(e.target.value)} className="h-8 w-48 text-xs">
+            <Select value={sampleId} onChange={(e) => setSampleId(e.target.value)} className="h-8 w-48 min-w-0 text-xs">
               {samples.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
             </Select>
           </div>
@@ -137,12 +137,12 @@ export function TemplateEditor({ template, samples, logos: initialLogos, workspa
         <Card>
           <div className="flex gap-1 overflow-x-auto border-b border-border px-3">
             {TABS.map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={cn("relative px-3 py-3 text-sm", tab === t ? "text-fg" : "text-muted hover:text-fg")}>
+              <button key={t} onClick={() => setTab(t)} className={cn("relative shrink-0 whitespace-nowrap px-3 py-3 text-sm", tab === t ? "text-fg" : "text-muted hover:text-fg")}>
                 {LABEL[t]}{tab === t && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded bg-volt" />}
               </button>
             ))}
           </div>
-          <div className="max-w-xl p-5">
+          <div className="max-w-xl p-4 md:p-5">
             {tab === "hook" && <HookStylePanel spec={spec} patch={patch} />}
             {tab === "captions" && <CaptionStylePanel spec={spec} patch={patch} />}
             {tab === "logo" && (

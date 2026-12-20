@@ -33,7 +33,20 @@ type Props = {
  * aceeasi grupare a subtitrarilor. Fisierul final il produce ffmpeg.
  */
 export const Preview = forwardRef<PreviewHandle, Props>(function Preview(p, ref) {
-  const W = p.width ?? 360;
+  // Pe ecrane inguste (telefon) preview-ul se micsoreaza la latimea disponibila; textul se scaleaza la fel.
+  const box = useRef<HTMLDivElement>(null);
+  const [avail, setAvail] = useState<number | null>(null);
+  useEffect(() => {
+    const parent = box.current?.parentElement;
+    if (!parent) return;
+    const measure = () => setAvail(parent.clientWidth - parseFloat(getComputedStyle(parent).paddingLeft) - parseFloat(getComputedStyle(parent).paddingRight));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, []);
+  const want = p.width ?? 360;
+  const W = avail && avail > 120 ? Math.min(want, Math.floor(avail)) : want;
   const H = Math.round((W * OUT_H) / OUT_W);
   const s = H / OUT_H;
   const v = p.variant;
@@ -123,7 +136,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview(p, ref)
   };
 
   return (
-    <div style={{ width: W }}>
+    <div ref={box} style={{ width: W, maxWidth: "100%" }}>
       <div className="relative overflow-hidden rounded-xl bg-black ring-1 ring-border-strong" style={{ width: W, height: H }} onClick={toggle}>
         {p.spec.crop.mode === "blurpad" && p.posterUrl && (
           <img src={p.posterUrl} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-80 blur-2xl brightness-75" />

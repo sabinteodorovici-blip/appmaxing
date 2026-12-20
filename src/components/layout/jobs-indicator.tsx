@@ -42,21 +42,21 @@ export function JobsIndicator() {
         className="flex items-center gap-2 rounded-full border border-warn/40 bg-warn/10 px-3 py-1 text-xs text-warn"
         title="Start the worker (pnpm worker) so imports, transcriptions and renders can run."
       >
-        <span className="h-2 w-2 rounded-full bg-warn" /> Worker offline{jobs.length ? ` · ${jobs.length} waiting` : ""}
+        <span className="h-2 w-2 shrink-0 rounded-full bg-warn" /> <span className="max-sm:hidden">Worker </span>offline{jobs.length ? <span className="max-sm:hidden"> · {jobs.length} waiting</span> : ""}
       </span>
     );
   if (!jobs.length)
     return (
       <span className="flex items-center gap-2 text-xs text-subtle" title={worker?.name ? `Worker: ${worker.name}` : undefined}>
-        <span className="h-2 w-2 rounded-full bg-ok/80" /> Worker idle
+        <span className="h-2 w-2 rounded-full bg-ok/80" /> <span className="max-sm:hidden">Worker idle</span>
       </span>
     );
   const label: Record<string, string> = { ingest: "import", transcribe: "transcription", render: "render" };
   return (
-    <Link href="/renders" className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted hover:text-fg">
+    <Link href="/renders" className="flex items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 text-xs text-muted hover:text-fg">
       <Loader2 className="h-3.5 w-3.5 animate-spin text-volt" />
       {running.length ? `${running.length} ${label[running[0].type] ?? running[0].type} running` : "Waiting"}
-      {jobs.length > running.length && <span className="text-subtle">+{jobs.length - running.length} queued</span>}
+      {jobs.length > running.length && <span className="text-subtle max-sm:hidden">+{jobs.length - running.length} queued</span>}
     </Link>
   );
 }

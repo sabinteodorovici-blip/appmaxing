@@ -19,12 +19,12 @@ export function CardHeader({ title, subtitle, action, className }: { title: Reac
 
 export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="font-display text-[28px] font-bold tracking-tight">{title}</h1>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-4 md:mb-7">
+      <div className="min-w-0">
+        <h1 className="font-display text-2xl font-bold tracking-tight md:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
-      {action && <div className="flex items-center gap-2">{action}</div>}
+      {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
 }
