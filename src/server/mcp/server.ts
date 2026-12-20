@@ -14,6 +14,7 @@ import * as assets from "../services/assets";
 import * as posts from "../services/posts";
 import * as content from "../services/content";
 import * as workspacesSvc from "../services/workspaces";
+import { buildDailyReport } from "../services/daily-report";
 import { PRODUCT_STATUSES } from "../services/products";
 import type { HookItem } from "@/lib/template-schema";
 
@@ -408,6 +409,22 @@ export function createAppMaxingMcp(opts: McpOptions) {
     {},
     async () => (await templates.listTemplates()).map((t) => ({ id: t.id, name: t.name, isDefault: t.isDefault, hookFont: t.spec.hook.font, captionFont: t.spec.captions.font, highlight: t.spec.captions.highlightColor, crop: t.spec.crop.mode })),
     { readOnlyHint: true },
+  );
+
+  tool(
+    "daily_report",
+    "Raportul zilnic al Paginilor FB/IG pe ultimele 24h (00:00-00:00 ora Romaniei): views, reach, urmaritori (+/-), postari iesite/esuate, Login expired, worker Mac online. " +
+      "Cifrele vin live din Meta. Eligibilitatea la recomandari nu e in API: trimite-o in `eligibility` dupa ce o citesti in Chrome " +
+      "(ca Pagina: facebook.com/professional_dashboard/status/ > Page recommendation); fara ea se arata ultima stare stiuta. `text` e gata de trimis pe Telegram.",
+    {
+      eligibility: z
+        .array(z.object({ page: z.string().describe("id AppMaxing, id Facebook sau numele Paginii"), recommendation: z.string(), monetization: z.string().optional() }))
+        .optional(),
+      endAt: z.union([z.string(), z.number()]).optional().describe("Sfarsitul ferestrei; implicit ultimul miez al noptii ora Romaniei"),
+      saveSnapshot: z.boolean().optional().describe("false = nu muta reperul pentru urmaritori (pentru teste)"),
+    },
+    async (a) => buildDailyReport({ eligibility: a.eligibility, endAt: toMs(a.endAt), saveSnapshot: a.saveSnapshot }),
+    { readOnlyHint: false },
   );
 
   tool(
