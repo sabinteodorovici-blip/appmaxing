@@ -267,7 +267,7 @@ export const jobs = pgTable(
     createdAt: ms("created_at").notNull().$defaultFn(now),
     finishedAt: ms("finished_at"),
   },
-  (t) => [index("jobs_status_idx").on(t.status, t.priority, t.createdAt)],
+  (t) => [index("jobs_status_idx").on(t.status, t.priority, t.createdAt), index("jobs_status_finished_idx").on(t.status, t.finishedAt)],
 );
 
 export const posts = pgTable(
