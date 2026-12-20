@@ -133,7 +133,7 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
       </div>
     );
   } else if (tab === "queue") {
-    const ap = await autopilotStatus(id, page.postsPerDay);
+    const ap = await autopilotStatus(page);
     body = (
       <>
         <AutopilotCard page={{ id: page.id, autopilot: page.autopilot, active: page.active, postsPerDay: page.postsPerDay, repurpose: page.repurpose }} status={ap} />

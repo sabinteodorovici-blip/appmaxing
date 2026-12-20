@@ -4,7 +4,7 @@
  *
  * Reguli aplicate:
  *  - fiecare Pagina posteaza doar in fereastra ei de ore active (ora locala a Paginii);
- *  - maxim `postsPerDay` postari pe zi locala per Pagina;
+ *  - maxim `postsPerDay` postari pe zi locala per Pagina (mai putine in zilele de incalzire, vezi WARMUP_RAMP);
  *  - pauza minima `minGapMinutes` intre doua postari ale aceleiasi Pagini (+ jitter);
  *  - pauza globala `globalGapMinutes` intre oricare doua postari, pe toate Paginile;
  *  - aceeasi postare pe mai multe Pagini e esalonata cu un interval aleator
@@ -21,7 +21,35 @@ export type PageRules = {
   activeFrom: number; // minute din zi
   activeTo: number;
   timezone: string;
+  /** Inceputul incalzirii (ms). Null = Pagina e deja incalzita, merge direct la postsPerDay. */
+  warmupFrom?: number | null;
 };
+
+/**
+ * Incalzirea unei Pagini noi: cate postari are voie in ziua 1, 2, 3...
+ * Dupa ultima zi din lista Pagina merge la postsPerDay. Niciodata peste postsPerDay.
+ * 1, 2, apoi 3 pe zi patru zile la rand, din ziua 7 tinta completa (ex. 4).
+ */
+export const WARMUP_RAMP = [1, 2, 3, 3, 3, 3];
+
+function dayNumber(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+/** A cata zi de incalzire e momentul `at` (0 = prima zi), sau null daca incalzirea s-a terminat / nu exista. */
+export function warmupDay(page: Pick<PageRules, "warmupFrom" | "timezone">, at: number): number | null {
+  if (page.warmupFrom == null) return null;
+  const idx = dayNumber(localDayKey(at, page.timezone)) - dayNumber(localDayKey(page.warmupFrom, page.timezone));
+  if (idx >= WARMUP_RAMP.length) return null;
+  return Math.max(0, idx);
+}
+
+/** Cate postari are voie Pagina in ziua locala a momentului `at` (tine cont de incalzire). */
+export function dailyLimit(page: PageRules, at: number): number {
+  const d = warmupDay(page, at);
+  return d == null ? page.postsPerDay : Math.min(WARMUP_RAMP[d], page.postsPerDay);
+}
 
 export type GlobalRules = {
   globalGapMinutes: number;
@@ -96,7 +124,7 @@ export function nextValidTime(page: PageRules, from: number, occ: Occupancy, rul
     // 2. limita pe zi
     const day = localDayKey(t, tz);
     const mine = occ.forPage(page.id);
-    if (mine.filter((x) => localDayKey(x, tz) === day).length >= page.postsPerDay) {
+    if (mine.filter((x) => localDayKey(x, tz) === day).length >= dailyLimit(page, t)) {
       t = nextLocalDayAt(t, tz, from0) + morningJitter();
       continue;
     }
@@ -158,7 +186,8 @@ export function checkSlot(page: PageRules, at: number, existing: Slot[], rules: 
   const mine = existing.filter((s) => s.pageId === page.id);
   const day = localDayKey(at, tz);
   const sameDay = mine.filter((s) => localDayKey(s.at, tz) === day).length;
-  if (sameDay >= page.postsPerDay) warn.push(`over the limit of ${page.postsPerDay} posts/day`);
+  const limit = dailyLimit(page, at);
+  if (sameDay >= limit) warn.push(limit < page.postsPerDay ? `over the warm-up limit of ${limit} posts that day` : `over the limit of ${page.postsPerDay} posts/day`);
   if (mine.some((s) => Math.abs(s.at - at) < page.minGapMinutes * MIN)) warn.push(`less than ${page.minGapMinutes} min from another post on this Page`);
   if (existing.some((s) => Math.abs(s.at - at) < r.globalGapMinutes * MIN)) warn.push(`less than ${r.globalGapMinutes} min from another post`);
   return warn;

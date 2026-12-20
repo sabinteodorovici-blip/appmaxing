@@ -7,12 +7,31 @@
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "../db/client";
 import { runAs } from "../scope";
-import { createPost } from "./posts";
+import { createPost, pageRules } from "./posts";
+import { dailyLimit, warmupDay, WARMUP_RAMP } from "@/lib/schedule";
 
 const { pages, pageContent, videos, postTargets } = schema;
 
 /** Cate zile in avans tine autopilotul programate. */
 export const AUTOPILOT_DAYS = 2;
+
+type Page = typeof pages.$inferSelect;
+
+/** Cate postari tine autopilotul programate: suma limitelor pe urmatoarele AUTOPILOT_DAYS zile (incalzirea inclusa). */
+export function autopilotTarget(page: Page, now = Date.now()) {
+  const rules = pageRules(page);
+  let n = 0;
+  for (let d = 0; d < AUTOPILOT_DAYS; d++) n += dailyLimit(rules, now + d * 86_400_000);
+  return Math.min(n, 100);
+}
+
+/** Starea incalzirii pentru UI: ziua curenta (1..N), limita de azi, si cate zile mai are. Null = incalzita. */
+export function warmupInfo(page: Page, now = Date.now()) {
+  const rules = pageRules(page);
+  const d = warmupDay(rules, now);
+  if (d == null) return null;
+  return { day: d + 1, days: WARMUP_RAMP.length, today: dailyLimit(rules, now), full: page.postsPerDay };
+}
 
 export type AutopilotPageResult = { pageId: string; name: string; queued: number; added: number; clips: number; error?: string };
 
@@ -64,7 +83,7 @@ export async function runAutopilot(opts: { pageId?: string; now?: number; log?: 
     const res: AutopilotPageResult = { pageId: page.id, name: page.name, queued: 0, added: 0, clips: 0 };
     out.push(res);
     try {
-      const want = Math.min(page.postsPerDay * AUTOPILOT_DAYS, 100);
+      const want = autopilotTarget(page, now);
       res.queued = await queuedCount(page.id, now);
       if (res.queued >= want) continue;
       const order = await rotationOrder(page.id);
@@ -90,9 +109,9 @@ export async function runAutopilot(opts: { pageId?: string; now?: number; log?: 
 }
 
 /** Starea autopilotului pentru o Pagina (pentru UI). */
-export async function autopilotStatus(pageId: string, postsPerDay: number) {
-  const [order, queued] = await Promise.all([rotationOrder(pageId), queuedCount(pageId, Date.now())]);
-  return { clips: order.length, queued, target: Math.min(postsPerDay * AUTOPILOT_DAYS, 100), next: order.slice(0, 5).map((o) => o.title) };
+export async function autopilotStatus(page: Page) {
+  const [order, queued] = await Promise.all([rotationOrder(page.id), queuedCount(page.id, Date.now())]);
+  return { clips: order.length, queued, target: autopilotTarget(page), warmup: warmupInfo(page), next: order.slice(0, 5).map((o) => o.title) };
 }
 
 /** Pentru tab-ul Autopilot din workspace: statistici pe mai multe Pagini dintr-o data. */

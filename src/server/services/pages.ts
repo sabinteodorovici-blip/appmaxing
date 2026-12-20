@@ -76,20 +76,38 @@ export async function createPage(input: z.input<typeof pageInput>) {
   const id = newId("pg");
   await getDb()
     .insert(pages)
-    .values({ id, ...data, ownerId: await currentUid(), variantSalt: crypto.randomUUID().slice(0, 8) });
+    .values({ id, ...data, ownerId: await currentUid(), variantSalt: crypto.randomUUID().slice(0, 8), warmupFrom: data.autopilot ? Date.now() : null });
   return (await getPage(id))!;
 }
 
-export async function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean }) {
-  const { regenerateSalt, ...rest } = input;
+/** Pagina a publicat deja ceva? (o Pagina fara istoric e "noua" si se incalzeste) */
+async function hasPublished(pageId: string) {
+  const [r] = await getDb()
+    .select({ id: schema.postTargets.id })
+    .from(schema.postTargets)
+    .where(and(eq(schema.postTargets.pageId, pageId), eq(schema.postTargets.status, "published")))
+    .limit(1);
+  return !!r;
+}
+
+/**
+ * warmup: true = (re)porneste incalzirea de azi, false = sare peste incalzire.
+ * Fara warmup: la pornirea autopilotului pe o Pagina noua (fara postari publicate) incalzirea porneste singura.
+ */
+export async function updatePage(id: string, input: Partial<z.input<typeof pageInput>> & { regenerateSalt?: boolean; warmup?: boolean }) {
+  const { regenerateSalt, warmup, ...rest } = input;
   // partial() din zod pune valorile implicite si pentru campurile lipsa: pastram doar ce s-a trimis.
   const parsed = pageInput.partial().parse(rest);
   const data = Object.fromEntries(Object.entries(parsed).filter(([k]) => k in rest)) as typeof parsed;
-  if (!(await getPage(id))) return null;
+  const before = await getPage(id);
+  if (!before) return null;
   await checkWorkspace(data.workspaceId);
   if (data.hidden !== undefined && !(await vaultUnlocked())) throw Object.assign(new Error("Unlock hidden pages first"), { status: 403 });
   const patch: Partial<Page> = { ...data };
   if (regenerateSalt) patch.variantSalt = crypto.randomUUID().slice(0, 8);
+  if (warmup === true) patch.warmupFrom = Date.now();
+  else if (warmup === false) patch.warmupFrom = null;
+  else if (data.autopilot && !before.autopilot && before.warmupFrom == null && !(await hasPublished(id))) patch.warmupFrom = Date.now();
   if (Object.keys(patch).length) await getDb().update(pages).set(patch).where(eq(pages.id, id));
   return getPage(id);
 }

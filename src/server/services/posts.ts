@@ -61,6 +61,7 @@ export function pageRules(p: Page): PageRules {
     activeFrom: p.activeFrom,
     activeTo: p.activeTo,
     timezone: p.timezone,
+    warmupFrom: p.warmupFrom,
   };
 }
 

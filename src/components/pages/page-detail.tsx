@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Eye, Plus, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Switch, Textarea } from "@/components/ui/form";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
 import { cn, compact } from "@/lib/utils";
@@ -86,7 +86,7 @@ export type QueueItem = { id: string; title: string; thumbUrl: string | null; at
 /** Autopilot in tab-ul Queue: cate postari pe zi, cate clipuri se rotesc, ordinea urmatoare, Fill now. */
 export function AutopilotCard({ page, status }: {
   page: { id: string; autopilot: boolean; active: boolean; postsPerDay: number; repurpose: boolean };
-  status: { clips: number; queued: number; target: number; next: string[] };
+  status: { clips: number; queued: number; target: number; next: string[]; warmup: { day: number; days: number; today: number; full: number } | null };
 }) {
   const patch = usePatchPage(page.id);
   const router = useRouter();
@@ -117,6 +117,15 @@ export function AutopilotCard({ page, status }: {
         </label>
         <span className="text-[13px] text-muted"><b className="text-fg">{status.clips}</b> clips in rotation</span>
         <span className="text-[13px] text-muted"><b className="text-fg">{status.queued}</b>/{status.target} scheduled</span>
+        {status.warmup ? (
+          <span className="flex items-center gap-2 text-[13px] text-muted">
+            <Badge tone="volt">Warm-up day {status.warmup.day}/{status.warmup.days}</Badge>
+            <b className="text-fg">{status.warmup.today}</b> today
+            <button type="button" className="text-xs text-subtle underline hover:text-fg" onClick={() => patch({ warmup: false }, "Warm-up skipped")}>Skip</button>
+          </span>
+        ) : page.autopilot ? (
+          <button type="button" className="text-xs text-subtle underline hover:text-fg" onClick={() => patch({ warmup: true }, "Warm-up restarted")}>Warm up again</button>
+        ) : null}
         <span className="flex-1" />
         {page.autopilot && <Button size="sm" variant="primary" disabled={busy || !status.clips || !page.active} onClick={fill}>Fill now</Button>}
       </div>
@@ -126,6 +135,7 @@ export function AutopilotCard({ page, status }: {
           : !status.clips
             ? "No clips to rotate yet. Add clips in the Content tab of this page."
             : `Rotates ${status.clips} clips, ${page.postsPerDay} a day, keeping the next 2 days scheduled (checked every 5 minutes by the worker on your Mac). Next up: ${status.next.join(", ")}.`}
+        {status.warmup && ` New page warm-up: 1 post on day 1, 2 on day 2, 3 a day on days 3 to 6, then ${status.warmup.full} a day from day 7.`}
         {page.autopilot && !page.active && " Posting is paused, so nothing gets scheduled."}
         {page.autopilot && !page.repurpose && " Repurpose is off, so the same file gets posted again: turn it on at the top."}
       </p>
