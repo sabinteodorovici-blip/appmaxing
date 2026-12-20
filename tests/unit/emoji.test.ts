@@ -41,3 +41,11 @@ describe("emoji pe hook-uri", () => {
     expect(findBoxes(buf, w, h, 3)).toEqual([{ x: 2, y: 2, w: 4, h: 4 }, { x: 8, y: 3, w: 5, h: 5 }, null]);
   });
 });
+
+describe("nume emoji Apple", () => {
+  it("incearca forma cu si fara FE0F", async () => {
+    const { appleNames } = await import("@/server/media/emoji");
+    expect(appleNames("💪")).toEqual(["1f4aa.png", "1f4aa-fe0f.png"]);
+    expect(appleNames("❄️")).toEqual(["2744-fe0f.png", "2744.png"]);
+  });
+});

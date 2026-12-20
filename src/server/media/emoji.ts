@@ -9,7 +9,7 @@ import { escapeFilterValue } from "./ffmpeg";
  * Emoji colorate pe video. libass (care deseneaza hook-urile) nu stie fonturi color, asa ca
  * emoji-ul apare ca patratel. Solutia: in ASS punem in locul emoji-ului un patrat invizibil de
  * marimea literelor (tine locul in rand), aflam unde a ajuns patratul cu o randare de proba
- * si suprapunem acolo poza PNG a emoji-ului (Noto Color Emoji).
+ * si suprapunem acolo poza PNG a emoji-ului (Apple, ca pe iPhone; Noto daca lipseste).
  */
 
 const EMOJI_RE =
@@ -43,32 +43,45 @@ export function notoName(emoji: string) {
   return `emoji_u${cps.map((c) => c.toString(16)).join("_")}.png`;
 }
 
-const NOTO_BASE = process.env.EMOJI_BASE_URL ?? "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.047/png/512/";
+const NOTO_BASE = "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.047/png/512/";
+// Emoji Apple (stil iPhone), 64px, din pachetul emoji-datasource-apple.
+const APPLE_BASE = process.env.EMOJI_BASE_URL ?? "https://cdn.jsdelivr.net/npm/emoji-datasource-apple@16.0.0/img/apple/64/";
 
-/** Calea locala catre PNG-ul emoji-ului (descarcat o data, apoi din cache). null daca nu exista. */
-export async function emojiPng(emoji: string): Promise<string | null> {
-  const dir = path.join(storageDirs.work, "emoji");
-  fs.mkdirSync(dir, { recursive: true });
-  const name = notoName(emoji);
-  const file = path.join(dir, name);
-  if (fs.existsSync(file) && fs.statSync(file).size > 0) return file;
-  const missing = `${file}.missing`;
-  if (fs.existsSync(missing)) return null;
+/** Numele posibile in emoji-datasource: cu FE0F (forma oficiala) sau fara. */
+export function appleNames(emoji: string) {
+  const cps = [...emoji].map((c) => c.codePointAt(0)!);
+  const full = cps.map((c) => c.toString(16)).join("-");
+  const bare = cps.filter((c) => c !== 0xfe0f).map((c) => c.toString(16)).join("-");
+  const withVs = cps.length === 1 ? `${full}-fe0f` : null;
+  return [...new Set([full, bare, withVs].filter((x): x is string => !!x))].map((n) => `${n}.png`);
+}
+
+async function download(url: string, file: string) {
   try {
-    const res = await fetch(NOTO_BASE + name, { signal: AbortSignal.timeout(20_000) });
-    if (res.status === 404) {
-      fs.writeFileSync(missing, "");
-      return null;
-    }
-    if (!res.ok) return null;
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) return false;
     const buf = Buffer.from(await res.arrayBuffer());
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, buf);
     fs.renameSync(tmp, file);
-    return file;
+    return true;
   } catch {
-    return null;
+    return false;
   }
+}
+
+/** Calea locala catre PNG-ul emoji-ului: Apple, altfel Noto. Descarcat o data, apoi din cache. */
+export async function emojiPng(emoji: string): Promise<string | null> {
+  const dir = path.join(storageDirs.work, "emoji");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `apple_${notoName(emoji).replace(/^emoji_u/, "")}`);
+  if (fs.existsSync(file) && fs.statSync(file).size > 0) return file;
+  const missing = `${file}.missing`;
+  if (fs.existsSync(missing) && Date.now() - fs.statSync(missing).mtimeMs < 86_400_000) return null;
+  for (const n of appleNames(emoji)) if (await download(APPLE_BASE + n, file)) return file;
+  if (await download(NOTO_BASE + notoName(emoji), file)) return file;
+  fs.writeFileSync(missing, "");
+  return null;
 }
 
 /** Patratul (desen ASS) care tine locul unui emoji. size = latura in pixeli. */
