@@ -1,5 +1,8 @@
 "use client";
-import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Plus, Sparkles, Trash2 } from "lucide-react";
+import { api } from "@/components/ui/api";
+import { useToast } from "@/components/ui/toast";
 import type { HookItem } from "@/lib/template-schema";
 import { Field, Input, Textarea } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -10,6 +13,23 @@ export function HooksPanel({ hooks, onChange, currentMs, durationMs }: {
   const upd = (i: number, p: Partial<HookItem>) => onChange(hooks.map((h, j) => (j === i ? { ...h, ...p } : h)));
   const sec = (ms: number | null) => (ms == null ? "" : (ms / 1000).toFixed(1));
   const toMs = (s: string) => (s.trim() === "" ? null : Math.max(0, Math.round(Number(s) * 1000)));
+  const toast = useToast();
+  const [busy, setBusy] = useState<number | null>(null);
+  // "Let AI Suggest": adauga variante noi in acelasi stil cu hook-ul si variantele existente.
+  const aiSuggest = async (i: number) => {
+    const h = hooks[i];
+    setBusy(i);
+    try {
+      const r = await api<{ suggestions: string[] }>("/api/ai/suggest", {
+        method: "POST", json: { kind: "hook", examples: [h.text, ...h.variants].filter((t) => t.trim()), count: 6 },
+      });
+      upd(i, { variants: [...h.variants.filter((v) => v.trim()), ...r.suggestions] });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  };
   return (
     <div className="space-y-4">
       {hooks.map((h, i) => (
@@ -19,7 +39,12 @@ export function HooksPanel({ hooks, onChange, currentMs, durationMs }: {
             <button className="text-subtle hover:text-danger" onClick={() => onChange(hooks.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
           <Textarea rows={2} value={h.text} onChange={(e) => upd(i, { text: e.target.value })} placeholder="The main text" className="font-medium" />
-          <Field label="Variants for Pages" hint="one per line" className="mt-3">
+          <div className="mt-3 flex justify-end">
+            <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => aiSuggest(i)}>
+              <Sparkles className="h-3.5 w-3.5" /> {busy === i ? "Thinking..." : "Let AI Suggest"}
+            </Button>
+          </div>
+          <Field label="Variants for Pages" hint="one per line" className="mt-1">
             <Textarea rows={3} value={h.variants.join("\n")} placeholder={"POV: you found the perfect gift\nNobody talks about this"}
               onChange={(e) => upd(i, { variants: e.target.value.split("\n") })} />
           </Field>

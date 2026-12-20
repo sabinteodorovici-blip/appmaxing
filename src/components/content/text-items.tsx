@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, Plus, Repeat, Search, Trash2, Type, X } from "lucide-react";
+import { Link2, Plus, Sparkles, Repeat, Search, Trash2, Type, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Switch, Textarea } from "@/components/ui/form";
 import { api } from "@/components/ui/api";
@@ -43,9 +43,9 @@ export const DESCRIPTION_STARTERS = [
 ];
 
 /** Dialogul de adaugare: texte, taguri si Paginile pe care le primesc (gol = toate din workspace). */
-function NewItems({ kind, workspaceId, pages, onClose }: { kind: keyof typeof KINDS; workspaceId: string; pages: Opt[]; onClose: () => void }) {
+function NewItems({ kind, workspaceId, pages, onClose, initial }: { kind: keyof typeof KINDS; workspaceId: string; pages: Opt[]; onClose: () => void; initial?: string[] }) {
   const k = KINDS[kind];
-  const [raw, setRaw] = useState("");
+  const [raw, setRaw] = useState(() => (initial ?? []).join(kind === "description" ? "\n---\n" : "\n"));
   const [tags, setTags] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -113,6 +113,25 @@ export function TextItemsTable({ kind, items, pages, workspaceId }: { kind: keyo
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "on" | "off">("all");
   const [busyStarter, setBusyStarter] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggested, setSuggested] = useState<string[] | null>(null);
+  const toastAi = useToast();
+  const aiSuggest = async () => {
+    setSuggesting(true);
+    try {
+      const r = await api<{ suggestions: string[] }>("/api/ai/suggest", {
+        method: "POST",
+        json: { kind: kind === "description" ? "description" : "hook", examples: items.map((i) => i.text), count: 8 },
+      });
+      if (!r.suggestions.length) throw new Error("No new suggestions, try again");
+      setSuggested(r.suggestions);
+      setAdding(true);
+    } catch (e) {
+      toastAi((e as Error).message, "error");
+    } finally {
+      setSuggesting(false);
+    }
+  };
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const router = useRouter();
@@ -139,7 +158,7 @@ export function TextItemsTable({ kind, items, pages, workspaceId }: { kind: keyo
 
   return (
     <>
-      {adding && <NewItems kind={kind} workspaceId={workspaceId} pages={pages} onClose={() => setAdding(false)} />}
+      {adding && <NewItems kind={kind} workspaceId={workspaceId} pages={pages} initial={suggested ?? undefined} onClose={() => { setAdding(false); setSuggested(null); }} />}
       <div className="mb-4 grid grid-cols-2 divide-x divide-border overflow-hidden rounded-xl border border-border bg-card/70 md:grid-cols-4">
         {[
           { icon: Type, label: "Available", value: <>{active} <span className="text-sm text-subtle">/ {items.length}</span></> },
@@ -174,6 +193,9 @@ export function TextItemsTable({ kind, items, pages, workspaceId }: { kind: keyo
             </button>
           ))}
         </div>
+        <Button size="sm" variant="secondary" disabled={suggesting} onClick={aiSuggest}>
+          <Sparkles className="h-4 w-4" /> {suggesting ? "Thinking..." : "Let AI Suggest"}
+        </Button>
         {kind === "description" && (
           <Button size="sm" variant="secondary" disabled={busyStarter} onClick={async () => {
             setBusyStarter(true);
