@@ -30,6 +30,7 @@ export const pageInput = z.object({
   profileUrl: z.string().max(500).nullish(),
   storyLink: z.string().max(500).nullish(),
   repurpose: z.boolean().default(false),
+  autopilot: z.boolean().default(false),
   hidden: z.boolean().default(false),
 });
 

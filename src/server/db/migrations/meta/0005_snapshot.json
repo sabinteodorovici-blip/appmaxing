@@ -1,5 +1,5 @@
 {
-  "id": "7663b817-a5b9-48cc-8d17-163ca48c5dec",
+  "id": "8c55a98b-c641-4826-8181-b0fce763747d",
   "prevId": "44824f85-c8e1-42de-beeb-a8d06c8a32c9",
   "version": "7",
   "dialect": "postgresql",
@@ -810,6 +810,13 @@
         },
         "repurpose": {
           "name": "repurpose",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "autopilot": {
+          "name": "autopilot",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -2342,18 +2349,6 @@
         },
         "notes": {
           "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "product_link": {
-          "name": "product_link",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cta_keyword": {
-          "name": "cta_keyword",
           "type": "text",
           "primaryKey": false,
           "notNull": false

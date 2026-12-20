@@ -7,6 +7,8 @@ import { LinkTabs } from "@/components/analytics/bits";
 import { ParamSelect } from "@/components/analytics/actions";
 import { TextItemsTable } from "@/components/content/text-items";
 import { ContentOverlays } from "@/components/content/content-overlays";
+import { AutopilotBoard } from "@/components/content/autopilot-board";
+import { autopilotOverview, rotationPairs } from "@/server/services/autopilot";
 import { contentSummary, listDescriptions, listOverlays } from "@/server/services/content";
 import { listWorkspaces } from "@/server/services/workspaces";
 import { listPages } from "@/server/services/pages";
@@ -22,7 +24,7 @@ import { cn, compact } from "@/lib/utils";
 
 export const metadata = { title: "Content" };
 
-type Tab = "media" | "overlays" | "descriptions";
+type Tab = "media" | "overlays" | "descriptions" | "autopilot";
 
 export default async function ContentPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -30,7 +32,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   // Workspace ales: ?ws=<id>, "all" sau "none"; implicit primul workspace.
   const wsParam = sp.ws ?? (workspaces[0]?.id ?? "all");
   const ws = workspaces.find((w) => w.id === wsParam) ?? null;
-  const tab: Tab = sp.tab === "overlays" || sp.tab === "descriptions" ? sp.tab : "media";
+  const tab: Tab = sp.tab === "overlays" || sp.tab === "descriptions" || sp.tab === "autopilot" ? sp.tab : "media";
   const href = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ...patch }).filter(([, v]) => v) as [string, string][]);
     return `/library${p.size ? `?${p}` : ""}`;
@@ -48,6 +50,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       { id: "media", label: "Media", href: href({ tab: undefined }) },
       { id: "overlays", label: "Text overlays", href: href({ tab: "overlays" }) },
       { id: "descriptions", label: "Post descriptions", href: href({ tab: "descriptions" }) },
+      { id: "autopilot", label: "Autopilot", href: href({ tab: "autopilot" }) },
     ]} />
   );
   const wsPages = ws ? await listPages(false, ws.id) : [];
@@ -57,11 +60,19 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     const sub = sp.sub === "content" ? "content" : "account";
     const needWs = (
       <EmptyState icon={<Layers className="h-5 w-5" />} title="Pick a workspace"
-        text={workspaces.length ? "Text overlays and post descriptions belong to a workspace. Choose one in the top right." : "Create a workspace first, then add its hooks and descriptions here."}
+        text={workspaces.length ? "Text overlays, post descriptions and autopilot belong to a workspace. Choose one in the top right." : "Create a workspace first, then add its hooks and descriptions here."}
         action={workspaces.length ? undefined : <LinkButton href="/workspaces" variant="primary">Workspaces</LinkButton>} />
     );
     let body: React.ReactNode = needWs;
-    if (ws && tab === "descriptions") {
+    if (ws && tab === "autopilot") {
+      const ids = wsPages.map((p) => p.id);
+      const [stats, pairs, clips] = await Promise.all([autopilotOverview(ids), rotationPairs(ids), listVideos({ workspaceId: ws.id })]);
+      body = (
+        <AutopilotBoard workspaceName={ws.name}
+          pages={wsPages.map((p) => ({ id: p.id, name: p.name, platform: p.platform, active: p.active, autopilot: p.autopilot, postsPerDay: p.postsPerDay, clips: stats[p.id]?.clips ?? 0, queued: stats[p.id]?.queued ?? 0 }))}
+          clips={clips.filter((v) => v.status === "ready").map((v) => ({ id: v.id, title: v.title, thumbUrl: fileUrl(v.thumbPath), pageIds: pairs.filter((x) => x.videoId === v.id).map((x) => x.pageId) }))} />
+      );
+    } else if (ws && tab === "descriptions") {
       const items = await listDescriptions({ workspaceId: ws.id });
       body = <TextItemsTable kind="description" workspaceId={ws.id} pages={pageOpts} items={items} />;
     } else if (ws && sub === "account") {
@@ -79,7 +90,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     return (
       <>
         <PageHeader title="Content"
-          subtitle={tab === "overlays" ? "Hooks drawn over the videos: for the workspace's pages or pinned to one clip." : "Post descriptions (captions) picked for each page when you schedule without writing one."}
+          subtitle={tab === "overlays" ? "Hooks drawn over the videos: for the workspace's pages or pinned to one clip." : tab === "autopilot" ? "Pages that post by themselves: pick pages, posts per day and the clips they rotate." : "Post descriptions (captions) picked for each page when you schedule without writing one."}
           action={wsSelect} />
         {tabs}
         {tab === "overlays" && ws && (
