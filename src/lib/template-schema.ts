@@ -106,6 +106,8 @@ export const hookItemSchema = z.object({
   y: z.number().min(0).max(1).nullable().optional(),
   // left = aliniat la stanga, putin inauntru (ca reactiile "Me: 😂" de la competitori).
   align: z.enum(["center", "left"]).optional(),
+  // Randomizer: sansa (0-1) ca textul sa apara pe un video/Pagina; lipsa = mereu.
+  chance: z.number().min(0).max(1).optional(),
 });
 export type HookItem = z.infer<typeof hookItemSchema>;
 

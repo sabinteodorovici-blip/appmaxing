@@ -131,6 +131,7 @@ export function createAppMaxingMcp(opts: McpOptions) {
     endMs: z.number().int().min(0).nullable().optional().describe("null = pana la final (implicit)"),
     y: z.number().min(0).max(1).nullable().optional().describe("Pozitia verticala proprie (0 = sus, 1 = jos); ex. 0.77 pentru CTA-ul de jos. Implicit pozitia hook-ului din stil"),
     align: z.enum(["center", "left"]).optional().describe("center (implicit) sau left"),
+    chance: z.number().min(0).max(1).optional().describe("Randomizer: sansa (0-1) ca textul sa apara pe un video/Pagina, ex. 0.5; lipsa = mereu"),
   });
   const toHooks = (hs: Array<z.infer<typeof hookInput>>): HookItem[] =>
     hs.map((h, i) => ({
@@ -141,6 +142,7 @@ export function createAppMaxingMcp(opts: McpOptions) {
       endMs: h.endMs === undefined ? null : h.endMs,
       y: h.y ?? null,
       align: h.align ?? "center",
+      ...(h.chance != null && h.chance < 1 ? { chance: h.chance } : {}),
     }));
 
   const styleInput = {

@@ -1,7 +1,7 @@
 "use client";
 import { Plus, Trash2 } from "lucide-react";
 import type { HookItem } from "@/lib/template-schema";
-import { Field, Input, Segmented, Select, Textarea } from "@/components/ui/form";
+import { Field, Input, Segmented, Select, Slider, Switch, Textarea } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 
 const POSITIONS = [
@@ -40,6 +40,14 @@ export function HooksPanel({ hooks, onChange, currentMs, durationMs }: {
               <Segmented value={h.align ?? "center"} onChange={(align) => upd(i, { align })}
                 options={[{ value: "center", label: "Center" }, { value: "left", label: "Left" }]} />
             </Field>
+          </div>
+          <div className="mt-3 space-y-2">
+            <Switch checked={h.chance != null && h.chance < 1} label="Random: only on some videos"
+              onChange={(on) => upd(i, { chance: on ? 0.5 : undefined })} />
+            {h.chance != null && h.chance < 1 && (
+              <Slider value={Math.round(h.chance * 100)} min={10} max={90} step={10} label="Shown on" format={(v) => `${v}% of videos`}
+                onChange={(v) => upd(i, { chance: v / 100 })} />
+            )}
           </div>
           <Field label="Variants for Pages" hint="one per line" className="mt-3">
             <Textarea rows={3} value={h.variants.join("\n")} placeholder={"POV: you found the perfect gift\nNobody talks about this"}
