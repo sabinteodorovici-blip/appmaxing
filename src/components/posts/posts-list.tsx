@@ -64,6 +64,7 @@ function PostCard({ d, highlight, onOpen, reload }: { d: PostDetail; highlight: 
             <StatusBadge status={p.status} />
           </div>
           <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted">{p.caption || "no caption"}</p>
+          {p.hashtags.length > 0 && <p className="mt-1 truncate text-xs text-volt">{p.hashtags.join(" ")}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <Summary targets={d.targets} />
             {next && <span suppressHydrationWarning className="text-xs text-subtle">urmatoarea {relativeIn(next)}{last && last !== next ? `, ultima ${fmtDateTime(last)}` : ""}</span>}
@@ -117,7 +118,7 @@ function PostCard({ d, highlight, onOpen, reload }: { d: PostDetail; highlight: 
                   <td suppressHydrationWarning className="px-4 py-2 tabular-nums text-muted">{fmtDateTime(r.target.publishedAt ?? r.target.scheduledAt)}</td>
                   <td className="px-4 py-2"><StatusBadge status={r.target.status} /></td>
                   <td className="max-w-[320px] truncate px-4 py-2 text-xs text-subtle">
-                    {r.target.error ?? (r.renderStatus && r.renderStatus !== "done" ? `render: ${r.renderStatus}` : r.target.caption.split("\n")[0])}
+                    {r.target.error ?? (r.renderStatus && r.renderStatus !== "done" ? `render: ${r.renderStatus}` : r.target.caption.replace(/\s*\n+\s*/g, " "))}
                   </td>
                 </tr>
               ))}
