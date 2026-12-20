@@ -15,6 +15,7 @@ import * as posts from "../services/posts";
 import * as content from "../services/content";
 import * as workspacesSvc from "../services/workspaces";
 import { buildDailyReport } from "../services/daily-report";
+import { getOutlierConfig, runOutlierBoost, updateOutlierConfig } from "../services/outliers";
 import { PRODUCT_STATUSES } from "../services/products";
 import type { HookItem } from "@/lib/template-schema";
 
@@ -424,6 +425,35 @@ export function createAppMaxingMcp(opts: McpOptions) {
       saveSnapshot: z.boolean().optional().describe("false = nu muta reperul pentru urmaritori (pentru teste)"),
     },
     async (a) => buildDailyReport({ eligibility: a.eligibility, endAt: toMs(a.endAt), saveSnapshot: a.saveSnapshot }),
+    { readOnlyHint: false },
+  );
+
+  tool(
+    "outlier_boost",
+    "Split test automat: gaseste postarile publicate care au facut mult peste mediana Paginii lor (outlier) si programeaza pe ACEEASI Pagina " +
+      "cateva variatii ale clipului (titlu [Split]) plus o repostare dupa cateva zile (titlu [Repost]). Worker-ul il ruleaza singur la 30 min. " +
+      "dryRun=true doar arata ce ar face. `config` schimba pragurile (minViews, multiplier, variations, repostAfterDays, enabled...).",
+    {
+      dryRun: z.boolean().optional(),
+      config: z
+        .object({
+          enabled: z.boolean(),
+          minViews: z.number().int().min(0),
+          multiplier: z.number().min(1),
+          baselinePosts: z.number().int().min(3).max(100),
+          minAgeHours: z.number().min(0),
+          maxAgeHours: z.number().min(1),
+          variations: z.number().int().min(0).max(10),
+          repostAfterDays: z.number().min(0).max(30),
+        })
+        .partial()
+        .optional(),
+    },
+    async (a) => {
+      const config = a.config ? await updateOutlierConfig(a.config) : await getOutlierConfig();
+      if (a.config && !a.dryRun) return { config };
+      return { config, outliers: await runOutlierBoost({ dryRun: a.dryRun ?? true }) };
+    },
     { readOnlyHint: false },
   );
 
