@@ -26,7 +26,7 @@ export const hookStyleSchema = z.object({
   boxPadding: z.number().min(0).max(60).default(22),
   uppercase: z.boolean().default(true),
   maxWidthPct: z.number().min(40).max(100).default(86),
-  animation: z.enum(["none", "pop", "fade", "slide"]).default("pop"),
+  animation: z.enum(["none", "pop", "fade", "slide"]).default("none"),
 });
 
 export const captionStyleSchema = z.object({
@@ -101,7 +101,7 @@ export const hookItemSchema = z.object({
   text: z.string().max(200),
   variants: z.array(z.string().max(200)).default([]),
   startMs: z.number().int().min(0).default(0),
-  endMs: z.number().int().min(0).nullable().default(3000), // null = pana la final
+  endMs: z.number().int().min(0).nullable().default(null), // null = pana la final (implicit)
 });
 export type HookItem = z.infer<typeof hookItemSchema>;
 

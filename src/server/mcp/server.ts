@@ -124,10 +124,10 @@ export function createAppMaxingMcp(opts: McpOptions) {
     text: z.string().min(1).max(200).describe("Textul hook-ului, in engleza, scurt (max ~8 cuvinte)"),
     variants: z.array(z.string().max(200)).max(20).optional().describe("Formulari alternative; fiecare Pagina primeste alta"),
     startMs: z.number().int().min(0).optional(),
-    endMs: z.number().int().min(0).nullable().optional().describe("null = pana la final; implicit 3000"),
+    endMs: z.number().int().min(0).nullable().optional().describe("null = pana la final (implicit)"),
   });
   const toHooks = (hs: Array<z.infer<typeof hookInput>>): HookItem[] =>
-    hs.map((h, i) => ({ id: `h${i + 1}`, text: h.text, variants: h.variants ?? [], startMs: h.startMs ?? 0, endMs: h.endMs === undefined ? 3000 : h.endMs }));
+    hs.map((h, i) => ({ id: `h${i + 1}`, text: h.text, variants: h.variants ?? [], startMs: h.startMs ?? 0, endMs: h.endMs === undefined ? null : h.endMs }));
 
   const styleInput = {
     templateId: z.string().nullable().optional().describe("Template de stil (vezi list_templates); null = cel implicit"),
