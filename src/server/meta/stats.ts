@@ -43,7 +43,8 @@ export async function accountInsights(platform: string, externalId: string, toke
   const p = { period: "days_28" };
   const path = `${externalId}/insights`;
   const [reach, interactions, profileViews, follows, impressions] = await Promise.all(
-    ["page_impressions_unique", "page_post_engagements", "page_views_total", "page_daily_follows_unique", "page_media_view"].map((m) =>
+    // page_impressions_unique a fost scos de Meta (iunie 2026); inlocuitorul e page_total_media_view_unique.
+    ["page_total_media_view_unique", "page_post_engagements", "page_views_total", "page_daily_follows_unique", "page_media_view"].map((m) =>
       metric(path, p, token, m),
     ),
   );
