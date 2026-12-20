@@ -57,9 +57,15 @@ export async function variantFor(edit: Edit, page: Page | null): Promise<Variant
   return (await variantForPage(edit, page, spec, "preview")).params;
 }
 
+/** Workspace-ul clipului: "all" inseamna doar Paginile din el (null = toate Paginile). */
+async function videoWorkspace(videoId: string) {
+  const [v] = await getDb().select({ ws: schema.videos.workspaceId }).from(schema.videos).where(eq(schema.videos.id, videoId)).limit(1);
+  return v?.ws ?? null;
+}
+
 /**
  * Porneste randari pentru un edit.
- * pageIds = null -> un singur render "master" fara variatie; "all" -> toate Paginile active.
+ * pageIds = null -> un singur render "master" fara variatie; "all" -> Paginile active din workspace-ul clipului.
  */
 export async function enqueueRenders(editId: string, pageIds: string[] | "all" | null) {
   const edit = await getEdit(editId);
@@ -69,7 +75,7 @@ export async function enqueueRenders(editId: string, pageIds: string[] | "all" |
     pageIds === null
       ? [null]
       : pageIds === "all"
-        ? await listPages(true)
+        ? await listPages(true, await videoWorkspace(edit.videoId))
         : (await Promise.all(pageIds.map((id) => getPage(id)))).filter((p): p is Page => !!p);
   if (targets.length === 0) throw new Error("You have no active Pages. Connect an account or add Pages first.");
   const batchId = newId("bat");

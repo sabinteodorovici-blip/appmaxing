@@ -37,7 +37,7 @@ export default async function EditorPage({ params }: { params: Promise<{ editId:
       workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))}
       workspaceId={video.workspaceId}
       logos={logos.map((a) => ({ id: a.id, name: a.name, url: fileUrl(a.path)! }))}
-      pages={pages.map((p) => ({ id: p.id, name: p.name, platform: p.platform }))}
+      pages={pages.map((p) => ({ id: p.id, name: p.name, platform: p.platform, workspaceId: p.workspaceId }))}
     />
   );
 }

@@ -46,7 +46,7 @@ export function Editor(props: {
   words: Word[];
   templates: Tpl[];
   logos: Array<{ id: string; name: string; url: string }>;
-  pages: Array<{ id: string; name: string; platform: string }>;
+  pages: Array<{ id: string; name: string; platform: string; workspaceId?: string | null }>;
   workspaces?: Array<{ id: string; name: string }>;
   workspaceId?: string | null;
 }) {
@@ -112,7 +112,7 @@ export function Editor(props: {
     }
   };
 
-  const render = async (pages: null | "all") => {
+  const render = async (pages: null | string[]) => {
     setRendering(true);
     try {
       if (saveState !== "saved") await new Promise((r) => setTimeout(r, 900));
@@ -135,6 +135,8 @@ export function Editor(props: {
     router.refresh();
   };
 
+  // Doar Paginile din workspace-ul ales (fara workspace ales = toate).
+  const wsPages = ws ? props.pages.filter((p) => p.workspaceId === ws) : props.pages;
   const d = props.video.durationMs;
   const sec = (ms: number) => (ms / 1000).toFixed(2);
 
@@ -151,9 +153,9 @@ export function Editor(props: {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => render(null)} disabled={rendering}><Rocket className="h-4 w-4" /> Render master</Button>
-          <Button variant="primary" onClick={() => render("all")} disabled={rendering || props.pages.length === 0}
-            title={props.pages.length === 0 ? "Add Pages first" : undefined}>
-            <Sparkles className="h-4 w-4" /> Generate for {props.pages.length} Pages
+          <Button variant="primary" onClick={() => render(wsPages.map((p) => p.id))} disabled={rendering || wsPages.length === 0}
+            title={wsPages.length === 0 ? (ws ? "No active Pages in this workspace" : "Add Pages first") : undefined}>
+            <Sparkles className="h-4 w-4" /> Generate for {wsPages.length} Pages
           </Button>
           <LinkButton href={`/composer?editId=${edit.id}`} variant="violet" title="Schedule on Pages (missing renders are made automatically)">
             <CalendarClock className="h-4 w-4" /> Schedule
@@ -168,7 +170,7 @@ export function Editor(props: {
               <span className="text-xs font-semibold uppercase tracking-wider text-subtle">Preview 9:16</span>
               <Select value={previewPage} onChange={(e) => setPreviewPage(e.target.value)} className="h-8 w-44 text-xs">
                 <option value="master">Master (no variation)</option>
-                {variants.map((v) => <option key={v.page.id} value={v.page.id}>Variant: {v.page.name}</option>)}
+                {variants.filter((v) => wsPages.some((p) => p.id === v.page.id)).map((v) => <option key={v.page.id} value={v.page.id}>Variant: {v.page.name}</option>)}
               </Select>
             </div>
             <Preview ref={preview} videoUrl={props.video.proxyUrl} posterUrl={props.video.thumbUrl} srcW={props.video.width} srcH={props.video.height}
