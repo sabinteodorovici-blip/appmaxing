@@ -8,7 +8,8 @@ import { buildRenderArgs } from "../../media/graph";
 import { ffmpeg } from "../../media/ffmpeg";
 import { probe } from "../../media/ffprobe";
 import { makeThumbnail } from "../../media/ingest";
-import { buildAss, resolveHookEvents } from "../../media/ass/build";
+import { buildAss, buildHookProbeAss, hookBody, resolveHookEvents } from "../../media/ass/build";
+import { planEmojiOverlays } from "../../media/emoji";
 import { groupLines, mapWords } from "@/lib/captions";
 import { effectiveWords } from "../../services/transcripts";
 import { getAsset } from "../../services/assets";
@@ -46,7 +47,7 @@ export async function handleRender({ job, signal, progress }: JobContext) {
     const outputRel = `renders/${id}.mp4`;
     const output = storage.writablePath(outputRel);
 
-    const plan = buildRenderArgs({
+    const planArgs = {
       input,
       src,
       spec,
@@ -58,11 +59,23 @@ export async function handleRender({ job, signal, progress }: JobContext) {
       fontsDir: config.fontsDir,
       output,
       encoder: config.videoEncoder,
-    });
+    };
+    let plan = buildRenderArgs(planArgs);
 
     const words = mapWords(await effectiveWords(video.id), plan.trimStartMs, plan.trimEndMs, plan.speed);
     const lines = groupLines(words, spec.captions.maxWords, spec.captions.maxLineMs);
     const hooks = resolveHookEvents(edit.hooks, variant.hookTexts, plan.outDurationMs);
+    const anim = spec.hook.animation;
+    const emojiOverlays = spec.hook.enabled
+      ? await planEmojiOverlays({
+          hooks,
+          probeAss: (t) => buildHookProbeAss(spec, t),
+          emojisOf: (t) => hookBody(spec, t, "final").emojis,
+          animDelayMs: anim === "pop" ? 260 : anim === "slide" ? 240 : anim === "fade" ? 120 : 0,
+          workId: id,
+        })
+      : [];
+    if (emojiOverlays.length) plan = buildRenderArgs({ ...planArgs, emojiOverlays });
     fs.writeFileSync(
       assPath,
       buildAss({ spec, hooks, lines, highlightColor: variant.captionHighlight, durationMs: plan.outDurationMs }),
