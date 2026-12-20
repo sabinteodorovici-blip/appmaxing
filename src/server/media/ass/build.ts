@@ -3,11 +3,19 @@ import type { CaptionLine } from "@/lib/captions";
 import { OUT_H, OUT_W } from "@/lib/crop";
 import { assColor, assInlineColor, assText, assTime } from "./format";
 import { placeholderDrawing, splitEmoji } from "../emoji";
+import { CAP_RATIO, type FontName } from "@/lib/fonts";
 
 export type HookEvent = { text: string; startMs: number; endMs: number };
 
-/** Latura patratului care tine locul unui emoji, relativ la marimea fontului hook-ului. */
-export const EMOJI_SCALE = 0.9;
+/**
+ * Latura emoji-ului relativ la inaltimea majusculelor (ca pe iPhone: putin mai mare decat literele,
+ * centrat pe rand).
+ */
+export const EMOJI_SCALE = 1.25;
+
+export function emojiSide(spec: TemplateSpec) {
+  return spec.hook.size * (CAP_RATIO[spec.hook.font as FontName] ?? 0.45) * EMOJI_SCALE;
+}
 
 /**
  * Textul unui hook in ASS. Emoji-urile devin patrate: invizibile in randarea finala (peste ele
@@ -33,7 +41,7 @@ export function hookBody(spec: TemplateSpec, raw: string, mode: "final" | "probe
     if (p.kind === "text") out += assText(p.text);
     else {
       const color = mode === "probe" && n === only ? "&HFFFFFF&" : null;
-      out += placeholderDrawing(hs.size * EMOJI_SCALE, color) + restore;
+      out += placeholderDrawing(emojiSide(spec), color) + restore;
       n++;
     }
   }

@@ -155,12 +155,13 @@ export async function planEmojiOverlays(args: {
       if (!b) continue;
       const png = await emojiPng(emojis[i]);
       if (!png) continue;
-      const side = Math.max(b.w, b.h);
-      const size = side * 1.08;
+      // Patratul sta pe linia de baza; emoji-ul il centram pe mijlocul literelor (cap = latura / 1.25).
+      const size = Math.max(b.w, b.h);
+      const cap = size / 1.25;
       out.push({
         path: png,
         x: b.x + b.w / 2 - size / 2,
-        y: b.y + b.h / 2 - size / 2,
+        y: b.y + b.h - cap / 2 - size / 2,
         size,
         startMs: Math.min(h.endMs, h.startMs + args.animDelayMs),
         endMs: h.endMs,
