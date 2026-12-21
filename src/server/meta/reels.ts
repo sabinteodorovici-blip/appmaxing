@@ -10,6 +10,8 @@ export type ReelInput = {
   caption: string;
   title?: string | null;
   firstComment?: string | null;
+  /** Eticheta "AI info" pusa de noi la publicare (is_ai_generated). Implicit true: tot continutul nostru e facut cu AI. */
+  aiGenerated?: boolean;
   signal?: AbortSignal;
   log?: Log;
 };
@@ -45,6 +47,33 @@ async function uploadWithResume(
       if (offset >= data.length) return;
     }
   }
+}
+
+/**
+ * Meta (dec 2026): continutul AI realist neetichetat nu mai e recomandat la oameni noi, iar
+ * Paginile noi (0 urmaritori) traiesc doar din recomandari => 0 views. Eticheta pusa de noi e
+ * neutra pentru reach. Daca versiunea Graph nu cunoaste campul, reincercam fara el.
+ */
+function isUnknownAiParam(e: unknown) {
+  return e instanceof MetaError && /is_ai_generated/i.test(e.message);
+}
+
+type Form = Record<string, string | number | boolean | null | undefined>;
+
+async function withAiLabel<T>(params: Form, ai: boolean, call: (p: Form) => Promise<T>, log: Log) {
+  if (!ai) return call(params);
+  try {
+    return await call({ ...params, is_ai_generated: true });
+  } catch (e) {
+    if (!isUnknownAiParam(e)) throw e;
+    log(`[meta] is_ai_generated refuzat de Graph (${(e as Error).message}); public fara eticheta`);
+    return call(params);
+  }
+}
+
+/** Pune eticheta AI pe un Reel/postare deja publicata (Graph v27+: is_ai_generated pe obiect). */
+export async function labelAiGenerated(objectId: string, token: string, signal?: AbortSignal) {
+  return graphPost<{ success?: boolean }>(objectId, { is_ai_generated: true }, token, signal);
 }
 
 // ---------------- Facebook Page Reels ----------------
@@ -87,8 +116,7 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
   );
 
   try {
-    await graphPost(
-      `${pageId}/video_reels`,
+    await withAiLabel(
       {
         upload_phase: "finish",
         video_id: videoId,
@@ -96,8 +124,9 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
         description: input.caption,
         title: input.title || undefined,
       },
-      token,
-      signal,
+      input.aiGenerated ?? true,
+      (p) => graphPost(`${pageId}/video_reels`, p, token, signal),
+      log,
     );
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -175,8 +204,7 @@ export async function publishInstagramReel(igUserId: string, input: ReelInput & 
   const size = checkReelFile(input.videoFile);
   const data = fs.readFileSync(input.videoFile);
 
-  const container = await graphPost<{ id: string; uri?: string }>(
-    `${igUserId}/media`,
+  const container = await withAiLabel(
     {
       media_type: "REELS",
       upload_type: "resumable",
@@ -184,8 +212,9 @@ export async function publishInstagramReel(igUserId: string, input: ReelInput & 
       share_to_feed: input.shareToFeed ?? true,
       thumb_offset: input.coverOffsetMs,
     },
-    token,
-    signal,
+    input.aiGenerated ?? true,
+    (p) => graphPost<{ id: string; uri?: string }>(`${igUserId}/media`, p, token, signal),
+    log,
   );
   const id = container.id;
   log(`[meta] IG container ${id}: upload ${(size / 1e6).toFixed(1)} MB`);
