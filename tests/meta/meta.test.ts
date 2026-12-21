@@ -242,6 +242,7 @@ describe("Meta: conectare si publicare", async () => {
     expect(finish.form.get("video_state")).toBe("PUBLISHED");
     expect(finish.form.get("description")).toBe("Best gadget #fyp");
     expect(finish.form.get("video_id")).toBe("VID1");
+    expect(finish.form.get("is_ai_generated")).toBe("true");
     expect(calls.find((c) => c.path === "/v26.0/VID1/comments")!.form.get("message")).toBe("Link in bio");
   });
 
