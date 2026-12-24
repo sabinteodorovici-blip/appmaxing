@@ -1,6 +1,6 @@
 /**
  * Verifica din afara, ca un client, daca un magazin Shopify merge: pagina produsului si checkout-ul.
- * Checkout-ul se deschide cu un link de cos (/cart/VARIANTA:1) si se opreste acolo: fara date de client, fara plata.
+ * Se opreste la cosul gata de checkout: fara date de client, fara plata.
  */
 export type CheckResult = { status: "ok" | "down" | "unknown"; reason?: string };
 
@@ -10,29 +10,13 @@ const TIMEOUT_MS = 12_000;
 /** Raspunsuri care spun ca am fost limitati ca robot, nu ca magazinul e cazut. */
 const isBlocked = (status: number) => [401, 403, 429, 430].includes(status);
 
-/** GET care urmeaza redirect-urile pastrand cookie-urile (cosul Shopify sta in cookie). */
-async function browse(start: string) {
-  const jar = new Map<string, Map<string, string>>();
-  let url = new URL(start);
-  for (let hop = 0; hop < 10; hop++) {
-    const cookies = [...(jar.get(url.hostname) ?? [])].map(([k, v]) => `${k}=${v}`).join("; ");
-    const res = await fetch(url, {
-      redirect: "manual",
-      headers: { "User-Agent": UA, Accept: "text/html,application/json;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9", ...(cookies ? { Cookie: cookies } : {}) },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    for (const c of res.headers.getSetCookie()) {
-      const m = /^([^=;]+)=([^;]*)/.exec(c);
-      if (!m) continue;
-      if (!jar.has(url.hostname)) jar.set(url.hostname, new Map());
-      jar.get(url.hostname)!.set(m[1].trim(), m[2]);
-    }
-    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-    if (!next) return { status: res.status, url, body: await res.text() };
-    await res.body?.cancel();
-    url = new URL(next, url);
-  }
-  throw new Error("redirect-uri in bucla");
+async function openPage(link: string) {
+  const res = await fetch(link, {
+    headers: { "User-Agent": UA, Accept: "text/html,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  await res.body?.cancel();
+  return { status: res.status, url: new URL(res.url || link) };
 }
 
 function describe(e: unknown) {
@@ -53,34 +37,71 @@ function judge(page: { status: number; url: URL }): CheckResult | null {
 
 export async function checkStorefront(productLink: string): Promise<CheckResult> {
   try {
-    return judge(await browse(productLink)) ?? { status: "ok" };
+    return judge(await openPage(productLink)) ?? { status: "ok" };
   } catch (e) {
     return { status: "down", reason: describe(e) };
   }
 }
 
+/** Clientii sunt din SUA; un produs poate fi disponibil in Romania si totusi de necumparat acolo. */
+const COUNTRY = "US";
+const STOREFRONT_VERSION = "2026-10";
+
+/** API-ul public Shopify pentru cumparatori (fara token). Pagina de checkout refuza serverele (403), API-ul nu. */
+async function storefront<T>(origin: string, query: string, variables: Record<string, unknown>): Promise<{ data: T } | { result: CheckResult }> {
+  const res = await fetch(`${origin}/api/${STOREFRONT_VERSION}/graphql.json`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (res.status >= 500) return { result: { status: "down", reason: `eroare ${res.status}` } };
+  const body = (await res.json().catch(() => null)) as { data?: T; errors?: Array<{ message: string }> } | null;
+  if (!res.ok || !body?.data || body.errors?.length) return { result: { status: "unknown", reason: body?.errors?.[0]?.message ?? `răspuns ${res.status}` } };
+  return { data: body.data };
+}
+
+type ProductData = {
+  shop: { paymentSettings: { acceptedCardBrands: string[]; supportedDigitalWallets: string[] } };
+  product: { variants: { nodes: Array<{ id: string; availableForSale: boolean }> } } | null;
+};
+type CartData = { cartCreate: { cart: { checkoutUrl: string; totalQuantity: number } | null; userErrors: Array<{ message: string }>; warnings: Array<{ message: string }> } };
+
+/** Produsul se poate cumpara din SUA, magazinul are plati active si un cos nou primeste link de checkout. */
 export async function checkCheckout(productLink: string): Promise<CheckResult> {
   const link = new URL(productLink);
   const handle = /\/products\/([^/?#]+)/.exec(link.pathname)?.[1];
   if (!handle) return { status: "unknown", reason: "linkul workspace-ului nu e o pagină de produs" };
   try {
-    const product = await browse(`${link.origin}/products/${handle}.js`);
-    const bad = judge(product);
-    if (bad) return bad;
-    let variants: Array<{ id: number; available: boolean }>;
-    try {
-      variants = (JSON.parse(product.body) as { variants: typeof variants }).variants;
-    } catch {
-      return { status: "unknown", reason: "produsul nu a putut fi citit" };
-    }
-    const variant = variants.find((v) => v.available);
-    if (!variant) return { status: "down", reason: "produsul apare epuizat, nu se poate cumpăra" };
+    const p = await storefront<ProductData>(
+      link.origin,
+      `query($handle: String!) @inContext(country: ${COUNTRY}) {
+        shop { paymentSettings { acceptedCardBrands supportedDigitalWallets } }
+        product(handle: $handle) { variants(first: 100) { nodes { id availableForSale } } }
+      }`,
+      { handle: decodeURIComponent(handle) },
+    );
+    if ("result" in p) return p.result;
+    if (!p.data.product) return { status: "down", reason: "produsul nu mai e publicat în magazin" };
+    const variant = p.data.product.variants.nodes.find((v) => v.availableForSale);
+    if (!variant) return { status: "down", reason: "produsul nu se poate cumpăra din SUA (stoc sau livrare)" };
+    const pay = p.data.shop.paymentSettings;
+    if (!pay.acceptedCardBrands.length && !pay.supportedDigitalWallets.length) return { status: "down", reason: "magazinul nu mai acceptă plăți cu cardul" };
 
-    const page = await browse(`${link.origin}/cart/${variant.id}:1`);
-    const err = judge(page);
-    if (err) return err.reason?.includes("404") ? { status: "down", reason: "checkout-ul dă 404" } : err;
-    if (!page.url.pathname.includes("/checkout")) return { status: "down", reason: "coșul nu mai ajunge la checkout" };
-    if (/(isn.t|not|can.t) (currently )?accept(ing)? payments/i.test(page.body)) return { status: "down", reason: "checkout-ul nu acceptă plăți" };
+    const c = await storefront<CartData>(
+      link.origin,
+      `mutation($id: ID!) @inContext(country: ${COUNTRY}) {
+        cartCreate(input: { lines: [{ merchandiseId: $id, quantity: 1 }], buyerIdentity: { countryCode: ${COUNTRY} } }) {
+          cart { checkoutUrl totalQuantity } userErrors { message } warnings { message }
+        }
+      }`,
+      { id: variant.id },
+    );
+    if ("result" in c) return c.result;
+    const { cart, userErrors, warnings } = c.data.cartCreate;
+    if (!cart?.checkoutUrl || cart.totalQuantity < 1) {
+      return { status: "down", reason: `produsul nu intră în coș (${(userErrors[0] ?? warnings[0])?.message ?? "fără explicație"})` };
+    }
     return { status: "ok" };
   } catch (e) {
     return { status: "down", reason: describe(e) };

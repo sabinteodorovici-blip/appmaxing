@@ -22,13 +22,12 @@ const world = {
   reels: [] as Reel[],
   telegramOk: true,
   shopStatus: 200,
-  checkout: "ok" as "ok" | "cart" | "blocked",
+  checkout: "ok" as "ok" | "cart" | "blocked" | "nopay",
   available: true,
   sent: [] as string[],
 };
 
 const page = (body: string, status = 200) => new Response(body, { status });
-const redirect = (to: string, cookie?: string) => new Response(null, { status: 302, headers: { location: to, ...(cookie ? { "set-cookie": cookie } : {}) } });
 
 async function fakeFetch(input: string | URL, init?: RequestInit) {
   const u = new URL(String(input));
@@ -42,10 +41,18 @@ async function fakeFetch(input: string | URL, init?: RequestInit) {
   }
   if (u.hostname === "shop.test") {
     if (u.pathname === "/products/harness") return page("produs", world.shopStatus);
-    if (u.pathname === "/products/harness.js") return Response.json({ variants: [{ id: 1, available: false }, { id: 7, available: world.available }] });
-    if (u.pathname === "/cart/7:1") return world.checkout === "blocked" ? page("", 429) : redirect(world.checkout === "ok" ? "/checkouts/cn/abc" : "/cart", "cart=abc; path=/; secure");
-    if (u.pathname === "/checkouts/cn/abc") return page("Checkout", (init?.headers as Record<string, string>).Cookie === "cart=abc" ? 200 : 500);
-    if (u.pathname === "/cart") return page("cos");
+    if (u.pathname.endsWith("/graphql.json")) {
+      if (world.checkout === "blocked") return page("", 403);
+      const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, string> };
+      expect(query).toContain("country: US");
+      if (query.includes("cartCreate")) {
+        expect(variables.id).toBe("v7");
+        const ok = world.checkout === "ok";
+        return Response.json({ data: { cartCreate: { cart: { checkoutUrl: "https://shop.test/cart/c/x", totalQuantity: ok ? 1 : 0 }, userErrors: [], warnings: ok ? [] : [{ message: "already sold out" }] } } });
+      }
+      const paymentSettings = { acceptedCardBrands: world.checkout === "nopay" ? [] : ["VISA"], supportedDigitalWallets: [] };
+      return Response.json({ data: { shop: { paymentSettings }, product: { variants: { nodes: [{ id: "v1", availableForSale: false }, { id: "v7", availableForSale: world.available }] } } } });
+    }
   }
   throw new Error(`fetch neasteptat: ${u}`);
 }
@@ -139,17 +146,19 @@ describe("alerte Telegram", async () => {
     expect(world.sent[1]).toContain("pornit din nou");
   });
 
-  it("checkout: cazut, epuizat, iar blocarea ca robot nu e alarma", async () => {
+  it("checkout: cazut, indisponibil in SUA, fara plati, iar blocarea ca robot nu e alarma", async () => {
     expect((await runAlerts({ now: T0, dryRun: true })).shops?.map((s) => s.status)).toEqual(["ok", "ok"]);
     world.checkout = "blocked";
     expect((await runAlerts({ now: T0, dryRun: true })).shops?.[1].status).toBe("unknown");
-    world.available = false;
-    expect((await runAlerts({ now: T0, dryRun: true })).shops?.[1].reason).toContain("epuizat");
-    Object.assign(world, { available: true, checkout: "cart" });
+    Object.assign(world, { available: false, checkout: "ok" });
+    expect((await runAlerts({ now: T0, dryRun: true })).shops?.[1].reason).toContain("nu se poate cumpăra din SUA");
+    Object.assign(world, { available: true, checkout: "nopay" });
+    expect((await runAlerts({ now: T0, dryRun: true })).shops?.[1].reason).toContain("nu mai acceptă plăți");
+    world.checkout = "cart";
     await runAlerts({ now: T0 });
     await runAlerts({ now: T0 + 10 * MIN }); // un esec se reverifica imediat, nu peste o ora
     expect(world.sent).toHaveLength(1);
-    expect(world.sent[0]).toContain("Checkout căzut");
+    expect(world.sent[0]).toMatch(/Checkout căzut[\s\S]*already sold out/);
   });
 
   it("workspace-urile ignorate nu trimit nimic si dryRun nu tine minte", async () => {
