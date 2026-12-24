@@ -15,7 +15,9 @@ import * as posts from "../services/posts";
 import * as content from "../services/content";
 import * as workspacesSvc from "../services/workspaces";
 import { buildDailyReport } from "../services/daily-report";
+import { alertsConfigInput, getAlertsConfig, lastAlertsRun, runAlerts, updateAlertsConfig } from "../services/alerts";
 import { getOutlierConfig, runOutlierBoost, updateOutlierConfig } from "../services/outliers";
+import { runAs } from "../scope";
 import { PRODUCT_STATUSES } from "../services/products";
 import type { HookItem } from "@/lib/template-schema";
 
@@ -425,6 +427,19 @@ export function createAppMaxingMcp(opts: McpOptions) {
       saveSnapshot: z.boolean().optional().describe("false = nu muta reperul pentru urmaritori (pentru teste)"),
     },
     async (a) => buildDailyReport({ eligibility: a.eligibility, endAt: toMs(a.endAt), saveSnapshot: a.saveSnapshot }),
+    { readOnlyHint: false },
+  );
+
+  tool(
+    "alerts",
+    "Alertele automate de pe Telegram: reel peste pragul de views (si postat manual), postare esuata, magazin sau checkout cazut. Ruleaza singure la 10 minute, si cu Mac-ul oprit. " +
+      "check=true verifica tot acum si arata views, magazine si ce s-ar trimite, fara sa trimita. `config` schimba pragul, workspace-urile ignorate sau le opreste.",
+    { check: z.boolean().optional(), config: alertsConfigInput.optional() },
+    async (a) => ({
+      config: a.config ? await updateAlertsConfig(a.config) : await getAlertsConfig(),
+      lastRun: iso(await lastAlertsRun()),
+      ...(a.check ? { check: await runAs(null, () => runAlerts({ dryRun: true })) } : {}),
+    }),
     { readOnlyHint: false },
   );
 

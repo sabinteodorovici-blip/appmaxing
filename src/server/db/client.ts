@@ -102,4 +102,15 @@ export async function runMigrations() {
   }
 }
 
+/** Porneste programarea alertelor in baza de productie (doar Supabase are pg_cron). */
+export async function installAlertsCron(appUrl: string) {
+  const { scheduleAlerts } = await import("./cron");
+  const { db, close } = open(directDatabaseUrl(), { max: 1 });
+  try {
+    await scheduleAlerts(db, appUrl);
+  } finally {
+    await close();
+  }
+}
+
 export { schema };
