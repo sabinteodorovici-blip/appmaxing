@@ -8,6 +8,7 @@ import { and, desc, gte, inArray, lt } from "drizzle-orm";
 import { getDb, schema } from "../db/client";
 import { decrypt } from "../meta/crypto";
 import { graphGet } from "../meta/graph";
+import { getAlertsConfig, lastAlertsRun } from "./alerts";
 import { listPages, type Page } from "./pages";
 import { read, write } from "./settings";
 
@@ -144,6 +145,8 @@ export type PageReport = {
 export type DailyReport = {
   window: { from: string; to: string; label: string };
   worker: { online: boolean; lastSeen: string | null };
+  /** Alertele Telegram au pornit candva, dar n-au mai rulat de peste o ora. */
+  alertsStopped: boolean;
   totals: { pages: number; published: number; failed: number; views: number; reach: number; followersDelta: number; problems: number };
   eligibilityChecked: boolean;
   pages: PageReport[];
@@ -203,6 +206,9 @@ export async function buildDailyReport(opts: { endAt?: number; eligibility?: Eli
   const [w] = await db.select().from(workers).orderBy(desc(workers.lastSeen)).limit(1);
   const workerOnline = !!w && now - w.lastSeen < 5 * 60_000;
 
+  const alertsAt = await lastAlertsRun();
+  const alertsStopped = !!alertsAt && now - alertsAt > 3600_000 && (await getAlertsConfig()).enabled;
+
   const pages: PageReport[] = all.map((p, i) => {
     const l = live[i];
     const pub = published.filter((t) => t.pageId === p.id);
@@ -259,6 +265,7 @@ export async function buildDailyReport(opts: { endAt?: number; eligibility?: Eli
   const report: Omit<DailyReport, "text"> = {
     window: { from: new Date(from).toISOString(), to: new Date(to).toISOString(), label },
     worker: { online: workerOnline, lastSeen: w ? new Date(w.lastSeen).toISOString() : null },
+    alertsStopped,
     totals,
     eligibilityChecked,
     pages,
@@ -277,6 +284,7 @@ export function reportText(r: Omit<DailyReport, "text">, unmatched: string[] = [
       ? "Worker Mac: online"
       : `⚠️ Worker Mac: OFFLINE${r.worker.lastSeen ? ` (ultima data ${fmtLocal(Date.parse(r.worker.lastSeen))})` : ""}, postarile programate nu ies pana il pornesti`,
   );
+  if (r.alertsStopped) L.push("⚠️ Alertele automate nu mai rulează de peste o oră");
   L.push(
     `Total ${r.totals.pages} Pagini: ${r.totals.published} postari iesite, ${r.totals.failed} esuate, ${n(r.totals.views)} views, ${n(r.totals.reach)} reach, urmaritori ${r.totals.followersDelta >= 0 ? "+" : ""}${r.totals.followersDelta}`,
   );

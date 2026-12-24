@@ -114,6 +114,14 @@ claude mcp add --transport http appmaxing https://<site>/api/mcp \
   --header "Authorization: Bearer <MCP_TOKEN>"
 ```
 
+### 6. Alerte pe Telegram (optional)
+
+Pune in Vercel `TELEGRAM_BOT_TOKEN` (de la @BotFather) si `TELEGRAM_CHAT_ID`, apoi Redeploy. La build, site-ul isi
+programeaza singur in Supabase (extensiile `pg_cron` + `pg_net`) un apel la 10 minute catre `/api/cron/alerts`, deci
+alertele merg si cu Mac-ul inchis. Primesti mesaj cand un reel trece de 5.000 de views (si cele postate manual), cand o
+postare esueaza sau nu iese fiindca worker-ul e oprit si cand un magazin (linkul de produs al workspace-ului) sau
+checkout-ul lui nu mai merge. Pragul si workspace-urile ignorate se schimba cu unealta MCP `alerts`.
+
 ## Cum functioneaza upload-ul
 
 Vercel accepta maxim 4.5 MB intr-o cerere, asa ca browserul urca videoul **direct in Supabase

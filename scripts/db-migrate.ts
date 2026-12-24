@@ -5,7 +5,7 @@ import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 
 async function main() {
-  const { runMigrations, directDatabaseUrl, closeDb } = await import("../src/server/db/client");
+  const { runMigrations, installAlertsCron, directDatabaseUrl, closeDb } = await import("../src/server/db/client");
   const url = directDatabaseUrl();
   const shown = url.replace(/\/\/([^:@/]+):[^@]+@/, "//$1:***@");
   if (process.env.VERCEL && !process.env.DATABASE_URL && !process.env.POSTGRES_URL) {
@@ -14,6 +14,13 @@ async function main() {
   }
   console.log(`[db] aplic migrarile pe ${shown}`);
   await runMigrations();
+  if (process.env.VERCEL_ENV === "production" && process.env.APP_URL) {
+    // Fara programare site-ul merge in continuare, doar alertele nu pornesc: nu oprim deploy-ul.
+    await installAlertsCron(process.env.APP_URL).then(
+      () => console.log("[db] alertele sunt programate la 10 minute"),
+      (e: Error & { cause?: Error }) => console.error("[db] alertele NU au putut fi programate:", e.cause?.message ?? e.message),
+    );
+  }
   await closeDb();
   console.log("[db] gata");
 }
