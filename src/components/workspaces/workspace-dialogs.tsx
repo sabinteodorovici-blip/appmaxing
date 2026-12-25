@@ -4,15 +4,16 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Textarea } from "@/components/ui/form";
+import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_COLORS as COLORS } from "@/lib/workspace-colors";
+import type { ClientOption } from "./clients";
 
-const COLORS = ["#b8ff3c", "#7c5cff", "#3cffa0", "#ffc542", "#ff5c7a", "#4cc9ff", "#ff8a3c", "#e45cff"];
-type W = { id?: string; name: string; color: string; notes: string | null; productLink?: string | null; ctaKeyword?: string | null };
+type W = { id?: string; name: string; color: string; notes: string | null; productLink?: string | null; ctaKeyword?: string | null; clientId?: string | null };
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl">
@@ -27,12 +28,20 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   );
 }
 
-function WorkspaceForm({ initial, onSave, onCancel }: { initial: W; onSave: (w: W) => Promise<void>; onCancel: () => void }) {
+function WorkspaceForm({ initial, clients, onSave, onCancel }: { initial: W; clients: ClientOption[]; onSave: (w: W) => Promise<void>; onCancel: () => void }) {
   const [w, setW] = useState(initial);
   const [busy, setBusy] = useState(false);
   return (
     <form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await onSave(w); } finally { setBusy(false); } }}>
-      <Field label="Name"><Input autoFocus value={w.name} onChange={(e) => setW({ ...w, name: e.target.value })} placeholder="Client or brand name" /></Field>
+      <Field label="Name"><Input autoFocus value={w.name} onChange={(e) => setW({ ...w, name: e.target.value })} placeholder="Niche or brand name" /></Field>
+      {clients.length > 0 && (
+        <Field label="Client" hint="who it belongs to">
+          <Select value={w.clientId ?? ""} onChange={(e) => setW({ ...w, clientId: e.target.value || null })}>
+            <option value="">No client</option>
+            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </Field>
+      )}
       <div>
         <div className="mb-1.5 text-[13px] font-medium text-fg/90">Color</div>
         <div className="flex gap-2">
@@ -53,7 +62,7 @@ function WorkspaceForm({ initial, onSave, onCancel }: { initial: W; onSave: (w: 
   );
 }
 
-export function NewWorkspaceButton() {
+export function NewWorkspaceButton({ clients }: { clients: ClientOption[] }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const toast = useToast();
@@ -62,7 +71,7 @@ export function NewWorkspaceButton() {
       <Button size="sm" variant="primary" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> New workspace</Button>
       {open && (
         <Dialog title="New workspace" onClose={() => setOpen(false)}>
-          <WorkspaceForm initial={{ name: "", color: COLORS[0], notes: "" }} onCancel={() => setOpen(false)} onSave={async (w) => {
+          <WorkspaceForm clients={clients} initial={{ name: "", color: COLORS[0], notes: "", clientId: null }} onCancel={() => setOpen(false)} onSave={async (w) => {
             try {
               const created = await api<{ id: string }>("/api/workspaces", { method: "POST", json: w });
               setOpen(false);
@@ -77,7 +86,7 @@ export function NewWorkspaceButton() {
   );
 }
 
-export function EditWorkspaceButtons({ workspace }: { workspace: W & { id: string } }) {
+export function EditWorkspaceButtons({ workspace, clients }: { workspace: W & { id: string }; clients: ClientOption[] }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const toast = useToast();
@@ -92,9 +101,9 @@ export function EditWorkspaceButtons({ workspace }: { workspace: W & { id: strin
       }}><Trash2 className="h-3.5 w-3.5" /></Button>
       {open && (
         <Dialog title="Edit workspace" onClose={() => setOpen(false)}>
-          <WorkspaceForm initial={workspace} onCancel={() => setOpen(false)} onSave={async (w) => {
+          <WorkspaceForm clients={clients} initial={workspace} onCancel={() => setOpen(false)} onSave={async (w) => {
             try {
-              await api(`/api/workspaces/${workspace.id}`, { method: "PATCH", json: { name: w.name, color: w.color, notes: w.notes, productLink: w.productLink ?? null, ctaKeyword: w.ctaKeyword ?? null } });
+              await api(`/api/workspaces/${workspace.id}`, { method: "PATCH", json: { name: w.name, color: w.color, notes: w.notes, productLink: w.productLink ?? null, ctaKeyword: w.ctaKeyword ?? null, clientId: w.clientId ?? null } });
               setOpen(false);
               router.refresh();
             } catch (e) {

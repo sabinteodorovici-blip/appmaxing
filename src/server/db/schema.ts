@@ -38,7 +38,20 @@ export const users = pgTable("users", {
   createdAt: ms("created_at").notNull().$defaultFn(now),
 });
 
-/** Spatii de lucru (clienti / branduri) care grupeaza Paginile. */
+/** Clienti (ex. Sabin, Mama, Tata): al cui e fiecare workspace. Doar o eticheta in contul curent, nu un login separat. */
+export const clients = pgTable(
+  "clients",
+  {
+    id: text("id").primaryKey(),
+    ownerId: owner(),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("#b8ff3c"),
+    createdAt: ms("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("clients_owner_idx").on(t.ownerId)],
+);
+
+/** Spatii de lucru (nise / branduri) care grupeaza Paginile. */
 export const workspaces = pgTable(
   "workspaces",
   {
@@ -51,6 +64,8 @@ export const workspaces = pgTable(
     productLink: text("product_link"),
     /** Cuvantul din CTA ("Comment PUP"); inlocuieste {{keyword}} in descrieri. */
     ctaKeyword: text("cta_keyword"),
+    /** Clientul caruia ii apartine; null = fara client. */
+    clientId: text("client_id").references(() => clients.id, { onDelete: "set null" }),
     createdAt: ms("created_at").notNull().$defaultFn(now),
   },
   (t) => [index("workspaces_owner_idx").on(t.ownerId)],

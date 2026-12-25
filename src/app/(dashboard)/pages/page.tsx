@@ -9,6 +9,7 @@ import { vaultUnlocked } from "@/server/vault";
 import { me } from "@/server/services/users";
 import { listTemplates } from "@/server/services/templates";
 import { listWorkspaces } from "@/server/services/workspaces";
+import { listClients } from "@/server/services/clients";
 import { compact } from "@/lib/utils";
 
 export const metadata = { title: "Pages" };
@@ -16,7 +17,7 @@ export const metadata = { title: "Pages" };
 export default async function PagesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const days = [7, 14, 30].includes(Number(sp.days)) ? Number(sp.days) : 7;
-  const [pages, templates, workspaces] = await Promise.all([pageStats({ days }), listTemplates(), listWorkspaces()]);
+  const [pages, templates, workspaces, clients] = await Promise.all([pageStats({ days }), listTemplates(), listWorkspaces(), listClients()]);
   const followers = pages.reduce((a, p) => a + (p.followers ?? 0), 0);
   const attention = pages.filter((p) => p.attention).length;
   const wsUsed = new Set(pages.map((p) => p.workspaceId).filter(Boolean)).size;
@@ -51,7 +52,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
           text="Connect a Facebook or Instagram account and every Page you allow shows up here with its posts, views and followers."
           action={<ConnectCta />} />
       ) : (
-        <PagesTable pages={pages} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color }))} days={days} defaultGroup={sp.group === "1"} />
+        <PagesTable pages={pages} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color, clientId: w.clientId }))} clients={clients.map((c) => ({ id: c.id, name: c.name, color: c.color }))} days={days} defaultGroup={sp.group === "1"} />
       )}
       <RemovedPagesNote count={await countRemovedPages()} />
     </>

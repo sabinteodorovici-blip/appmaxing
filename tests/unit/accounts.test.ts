@@ -45,6 +45,48 @@ describe("conturi si separarea datelor", async () => {
     await expect(runAs(client.id, () => pages.createPage({ name: "X", workspaceId: "nope" }))).rejects.toThrow();
   });
 
+  it("clienti: eticheta pe workspaces, separata pe conturi, filtreaza dashboard-ul", async () => {
+    const clients = await import("@/server/services/clients");
+    const { dashboard, pageStats } = await import("@/server/services/analytics");
+    const owner = (await users.login("owner@example.com", "password123"))!;
+    const other = (await users.login("client@example.com", "password123"))!;
+    const [otherWs] = await runAs(other.id, () => ws.listWorkspaces());
+
+    await runAs(owner.id, async () => {
+      const mama = await clients.createClient({ name: "Mama" });
+      const tata = await clients.createClient({ name: " Tata " });
+      expect(tata.name).toBe("Tata");
+      expect(tata.color).not.toBe(mama.color);
+      await expect(clients.createClient({ name: "mama" })).rejects.toThrow(/already/);
+
+      const a = await ws.createWorkspace({ name: "Brand A", clientId: mama.id });
+      const b = await ws.createWorkspace({ name: "Brand B" });
+      await pages.createPage({ name: "Page A", workspaceId: a.id });
+      await pages.createPage({ name: "Page B", workspaceId: b.id });
+      expect((await pageStats()).find((p) => p.name === "Page A")?.clientName).toBe("Mama");
+      expect((await dashboard({ clientId: mama.id })).kpi.pages).toBe(1);
+      expect((await dashboard({ clientId: mama.id })).workspaces.map((w) => w.name)).toEqual(["Brand A"]);
+      expect((await dashboard({ clientId: tata.id })).kpi.pages).toBe(0);
+      expect((await dashboard({ clientId: "none" })).workspaces.map((w) => w.name)).toEqual(["Brand B"]);
+
+      // workspace-ul altui cont nu se poate muta, iar un client inexistent e refuzat
+      expect(await clients.assignWorkspacesToClient([b.id, otherWs.id], tata.id)).toBe(1);
+      await expect(ws.updateWorkspace(b.id, { clientId: "nope" })).rejects.toThrow(/Client not found/);
+      await ws.updateWorkspace(b.id, { name: "Brand B2" });
+      expect((await ws.getWorkspace(b.id))?.clientId).toBe(tata.id);
+
+      await clients.deleteClient(tata.id);
+      expect((await ws.getWorkspace(b.id))?.clientId).toBeNull();
+      expect((await clients.listClients()).map((c) => c.name)).toEqual(["Mama"]);
+    });
+    await runAs(other.id, async () => {
+      expect(await clients.listClients()).toHaveLength(0);
+      const [mama] = await runAs(owner.id, () => clients.listClients());
+      expect(await clients.updateClient(mama.id, { name: "hacked" })).toBeNull();
+      await expect(ws.updateWorkspace(otherWs.id, { clientId: mama.id })).rejects.toThrow(/Client not found/);
+    });
+  });
+
   it("parola gresita nu intra, sesiunea semnata se verifica", async () => {
     expect(await users.login("owner@example.com", "nope-nope")).toBeNull();
     const v = await createSessionValue("usr_x");

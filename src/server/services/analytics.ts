@@ -9,6 +9,7 @@ import { localDayKey } from "@/lib/timezone";
 import { ownedBy } from "../scope";
 import { listPages, publicPage, type Page } from "./pages";
 import { listWorkspaces, type Workspace } from "./workspaces";
+import { listClients } from "./clients";
 
 const { postTargets, posts, renders, edits, videos } = schema;
 const DAY = 86_400_000;
@@ -75,6 +76,8 @@ const thumb = (t: TargetRow) => fileUrl(t.renderThumb ?? t.videoThumb);
 export type PageStat = ReturnType<typeof publicPage> & {
   workspaceName: string | null;
   workspaceColor: string | null;
+  clientId: string | null;
+  clientName: string | null;
   postedToday: number;
   scheduledToday: number;
   goalToday: number;
@@ -106,7 +109,8 @@ export async function pageStats(opts: { days?: number; workspaceId?: string | nu
   const days = opts.days ?? 7;
   const now = Date.now();
   const since = now - days * DAY;
-  const [pageRows, wss, targets] = await Promise.all([listPages(false, opts.workspaceId ?? undefined), listWorkspaces(), loadTargets(since - DAY)]);
+  const [pageRows, wss, clients, targets] = await Promise.all([listPages(false, opts.workspaceId ?? undefined), listWorkspaces(), listClients(), loadTargets(since - DAY)]);
+  const clientById = new Map(clients.map((c) => [c.id, c]));
   const wsById = new Map(wss.map((w) => [w.id, w]));
   const byPage = new Map<string, TargetRow[]>();
   for (const t of targets) {
@@ -127,6 +131,8 @@ export async function pageStats(opts: { days?: number; workspaceId?: string | nu
       ...publicPage(p),
       workspaceName: ws?.name ?? null,
       workspaceColor: ws?.color ?? null,
+      clientId: ws?.clientId ?? null,
+      clientName: ws?.clientId ? (clientById.get(ws.clientId)?.name ?? null) : null,
       postedToday: published.filter((t) => localDayKey(t.publishedAt!, tz) === today).length,
       scheduledToday: upcomingList.filter((t) => localDayKey(t.scheduledAt!, tz) === today).length,
       goalToday: p.active ? p.postsPerDay : 0,
@@ -187,13 +193,16 @@ export async function workspaceStats(days = 7) {
 }
 
 /** Totul pentru dashboard: KPI, grafic pe zile, top postari, top workspace, azi, ce are nevoie de tine. */
-export async function dashboard(opts: { days?: number; workspaceId?: string | null } = {}) {
+export async function dashboard(opts: { days?: number; workspaceId?: string | null; clientId?: string | null } = {}) {
   const days = opts.days ?? 7;
   const now = Date.now();
   const since = now - days * DAY;
   const prevSince = since - days * DAY;
-  const [allStats, wss, targetsAll] = await Promise.all([pageStats({ days }), listWorkspaces(), loadTargets(prevSince - DAY)]);
-  const stats = opts.workspaceId ? allStats.filter((p) => p.workspaceId === opts.workspaceId) : allStats;
+  const [allStats, allWss, targetsAll] = await Promise.all([pageStats({ days }), listWorkspaces(), loadTargets(prevSince - DAY)]);
+  // clientId "none" = ce nu e inca pus la un client
+  const clientId = opts.clientId === "none" ? null : opts.clientId;
+  const wss = opts.clientId ? allWss.filter((w) => w.clientId === clientId) : allWss;
+  const stats = allStats.filter((p) => (!opts.workspaceId || p.workspaceId === opts.workspaceId) && (!opts.clientId || p.clientId === clientId));
   const pageById = new Map(stats.map((p) => [p.id, p]));
   const targets = targetsAll.filter((t) => pageById.has(t.pageId));
   const tz = "Europe/Bucharest";
