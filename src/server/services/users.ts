@@ -53,7 +53,7 @@ function adminEmails() {
 }
 
 /** Datele create inainte de conturi (fara proprietar) trec la primul admin. */
-const OWNED_TABLES = ["products", "videos", "templates", "meta_accounts", "pages", "assets", "edits", "renders", "posts", "post_targets", "workspaces", "text_overlays", "post_descriptions", "page_content"];
+const OWNED_TABLES = ["products", "videos", "templates", "meta_accounts", "pages", "assets", "edits", "renders", "posts", "post_targets", "clients", "workspaces", "text_overlays", "post_descriptions", "page_content"];
 
 export async function claimOrphanData(uid: string) {
   const db = getDb();
@@ -196,7 +196,7 @@ export async function adminDeleteUser(id: string) {
   if (id === admin.id) throw new Error("You can't delete your own account.");
   const db = getDb();
   // Ordinea conteaza din cauza cheilor straine.
-  for (const t of ["post_targets", "posts", "renders", "edits", "videos", "products", "pages", "workspaces", "meta_accounts", "assets", "templates"]) {
+  for (const t of ["post_targets", "posts", "renders", "edits", "videos", "products", "pages", "workspaces", "clients", "meta_accounts", "assets", "templates"]) {
     await db.execute(sql`delete from ${sql.raw(`"${t}"`)} where owner_id = ${id}`);
   }
   await db.delete(users).where(eq(users.id, id));

@@ -1,13 +1,13 @@
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
+import { WORKSPACE_COLORS } from "@/lib/workspace-colors";
 import { newId } from "@/lib/utils";
 import { currentUid, ownedBy } from "../scope";
+import { checkClient } from "./clients";
 
 const { workspaces, pages } = schema;
 export type Workspace = typeof workspaces.$inferSelect;
-
-export const WORKSPACE_COLORS = ["#b8ff3c", "#7c5cff", "#3cffa0", "#ffc542", "#ff5c7a", "#4cc9ff", "#ff8a3c", "#e45cff"];
 
 export const workspaceInput = z.object({
   name: z.string().trim().min(1, "Name is required").max(80),
@@ -18,6 +18,7 @@ export const workspaceInput = z.object({
   notes: z.string().max(2000).nullish(),
   productLink: z.string().trim().max(500).nullish(),
   ctaKeyword: z.string().trim().max(40).nullish(),
+  clientId: z.string().nullish(),
 });
 
 export async function listWorkspaces() {
@@ -35,6 +36,7 @@ export async function getWorkspace(id: string) {
 
 export async function createWorkspace(raw: z.input<typeof workspaceInput>) {
   const data = workspaceInput.parse(raw);
+  await checkClient(data.clientId);
   const existing = await listWorkspaces();
   const id = newId("ws");
   await getDb()
@@ -47,6 +49,7 @@ export async function createWorkspace(raw: z.input<typeof workspaceInput>) {
       notes: data.notes ?? null,
       productLink: data.productLink || null,
       ctaKeyword: data.ctaKeyword || null,
+      clientId: data.clientId || null,
     });
   return (await getWorkspace(id))!;
 }
@@ -54,6 +57,8 @@ export async function createWorkspace(raw: z.input<typeof workspaceInput>) {
 export async function updateWorkspace(id: string, raw: Partial<z.input<typeof workspaceInput>>) {
   if (!(await getWorkspace(id))) return null;
   const data = workspaceInput.partial().parse(raw);
+  if (data.clientId !== undefined) data.clientId = data.clientId || null;
+  await checkClient(data.clientId);
   if (Object.keys(data).length) await getDb().update(workspaces).set(data).where(eq(workspaces.id, id));
   return getWorkspace(id);
 }

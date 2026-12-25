@@ -9,6 +9,7 @@ import { Avatar, KpiRow, LinkTabs } from "@/components/analytics/bits";
 import { ConnectCta, ParamSelect, RefreshStatsButton } from "@/components/analytics/actions";
 import { dashboard, type Dashboard } from "@/server/services/analytics";
 import { me } from "@/server/services/users";
+import { listClients } from "@/server/services/clients";
 import { listWorkspaces } from "@/server/services/workspaces";
 import { compact, pct, timeAgo, timeUntil } from "@/lib/utils";
 
@@ -30,9 +31,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const tab = sp.tab === "analytics" || sp.tab === "status" ? sp.tab : "overview";
   const days = [7, 14, 30, 90].includes(Number(sp.days)) ? Number(sp.days) : 7;
-  const [user, d, wss] = await Promise.all([me(), dashboard({ days, workspaceId: tab === "analytics" ? (sp.ws ?? null) : null }), listWorkspaces()]);
+  const [user, allWss, clients] = await Promise.all([me(), listWorkspaces(), listClients()]);
+  const client = sp.client === "none" || clients.some((c) => c.id === sp.client) ? sp.client! : "";
+  const wss = client ? allWss.filter((w) => (w.clientId ?? "none") === client) : allWss;
+  // Un workspace ales inainte, care nu e al clientului curent, nu mai filtreaza nimic.
+  const ws = tab === "analytics" && wss.some((w) => w.id === sp.ws) ? sp.ws! : "";
+  const d = await dashboard({ days, workspaceId: ws || null, clientId: client || null });
   const need = d.attention.disconnected.length + d.attention.noContent.length + d.attention.failed.length;
-  const qs = (t: string) => `/?${new URLSearchParams({ ...(t !== "overview" ? { tab: t } : {}), ...(days !== 7 ? { days: String(days) } : {}) })}`;
+  const qs = (t: string) => `/?${new URLSearchParams({ ...(t !== "overview" ? { tab: t } : {}), ...(days !== 7 ? { days: String(days) } : {}), ...(client ? { client } : {}) })}`;
 
   return (
     <>
@@ -49,7 +55,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <span className="flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> {d.today.posted} of {d.today.goal} posts done today</span>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {clients.length > 0 && (
+            <ParamSelect name="client" value={client} className="h-9 w-auto min-w-32 text-[13px]"
+              options={[{ value: "", label: "All clients" }, ...clients.map((c) => ({ value: c.id, label: c.name })), { value: "none", label: "No client" }]} />
+          )}
           <ParamSelect name="days" value={String(days)} options={RANGES} />
           <RefreshStatsButton />
         </div>
@@ -61,14 +71,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         { id: "status", label: "Status", href: qs("status"), count: need || undefined },
       ]} />
 
-      {d.kpi.pages === 0 && !sp.ws ? (
+      {d.kpi.pages === 0 && client ? (
+        <EmptyState icon={<Layers className="h-5 w-5" />} title="No Pages for this client yet"
+          text="Set this client on a workspace and the Pages in it show up here." action={<LinkButton size="sm" variant="secondary" href="/workspaces">Open workspaces</LinkButton>} />
+      ) : d.kpi.pages === 0 && !ws ? (
         <EmptyState icon={<PlugZap className="h-5 w-5" />} title="Connect your first account"
           text="Connect Facebook Pages and Instagram accounts. They show up in Pages, grouped by workspace, with posts and views per day."
           action={<ConnectCta />} />
       ) : tab === "overview" ? (
-        <Overview d={d} days={days} />
+        <Overview d={d} days={days} analyticsHref={qs("analytics")} />
       ) : tab === "analytics" ? (
-        <Analytics d={d} days={days} ws={sp.ws ?? ""} workspaces={wss.map((w) => ({ id: w.id, name: w.name }))} />
+        <Analytics d={d} days={days} ws={ws} workspaces={wss.map((w) => ({ id: w.id, name: w.name }))} />
       ) : (
         <Status d={d} />
       )}
@@ -86,7 +99,7 @@ function kpis(d: Dashboard, days: number) {
   ];
 }
 
-function Overview({ d, days }: { d: Dashboard; days: number }) {
+function Overview({ d, days, analyticsHref }: { d: Dashboard; days: number; analyticsHref: string }) {
   const top = d.topPosts.slice(0, 3);
   const tw = d.topWorkspaces[0];
   const totalViews = d.topWorkspaces.reduce((a, w) => a + w.viewsInRange, 0);
@@ -139,7 +152,7 @@ function Overview({ d, days }: { d: Dashboard; days: number }) {
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Performance" subtitle={`Views per day in the last ${days} days, across every Page`}
-            action={<Link href="/?tab=analytics" className="flex items-center gap-1 text-[13px] text-volt hover:underline">Open analytics <ArrowRight className="h-3.5 w-3.5" /></Link>} />
+            action={<Link href={analyticsHref} className="flex items-center gap-1 text-[13px] text-volt hover:underline">Open analytics <ArrowRight className="h-3.5 w-3.5" /></Link>} />
           <div className="px-5 pb-4 pt-5">
             <AreaChart data={d.series.map((s) => ({ label: dayLabel(s.day), value: s.views, extra: `${s.posts} posts` }))} />
           </div>

@@ -6,9 +6,11 @@ import { Avatar, GoalBar, KpiRow } from "@/components/analytics/bits";
 import { ConnectCta, RefreshStatsButton } from "@/components/analytics/actions";
 import { PagesTable } from "@/components/pages/pages-table";
 import { AddPageButton } from "@/components/pages/page-settings";
+import { ClientDot } from "@/components/workspaces/clients";
 import { AddPagesToWorkspace, EditWorkspaceButtons } from "@/components/workspaces/workspace-dialogs";
 import { pageStats } from "@/server/services/analytics";
 import { getWorkspace, listWorkspaces } from "@/server/services/workspaces";
+import { listClients } from "@/server/services/clients";
 import { vaultUnlocked } from "@/server/vault";
 import { me } from "@/server/services/users";
 import { listTemplates } from "@/server/services/templates";
@@ -20,7 +22,8 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ id
   const { id } = await params;
   const ws = await getWorkspace(id);
   if (!ws) notFound();
-  const [all, workspaces, templates] = await Promise.all([pageStats({ days: 7 }), listWorkspaces(), listTemplates()]);
+  const [all, workspaces, templates, clients] = await Promise.all([pageStats({ days: 7 }), listWorkspaces(), listTemplates(), listClients()]);
+  const client = clients.find((c) => c.id === ws.clientId);
   const pages = all.filter((p) => p.workspaceId === id);
   const others = all.filter((p) => p.workspaceId !== id).map((p) => ({ id: p.id, name: p.name, platform: p.platform, workspaceName: p.workspaceName }));
   const sum = (k: "postedToday" | "goalToday" | "postsInRange" | "viewsInRange") => pages.reduce((a, p) => a + p[k], 0);
@@ -32,11 +35,12 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ id
           <Avatar name={ws.name} color={ws.color} className="h-12 w-12 text-base" />
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight">{ws.name}</h1>
+            {client && <div className="mt-0.5 flex items-center gap-1.5 text-sm"><ClientDot color={client.color} /> {client.name}</div>}
             <p className="text-sm text-muted">{ws.notes || `${pages.length} Pages`}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <EditWorkspaceButtons workspace={{ id: ws.id, name: ws.name, color: ws.color, notes: ws.notes, productLink: ws.productLink, ctaKeyword: ws.ctaKeyword }} />
+          <EditWorkspaceButtons clients={clients.map((c) => ({ id: c.id, name: c.name, color: c.color }))} workspace={{ id: ws.id, name: ws.name, color: ws.color, notes: ws.notes, productLink: ws.productLink, ctaKeyword: ws.ctaKeyword, clientId: ws.clientId }} />
           <RefreshStatsButton />
           <AddPagesToWorkspace workspaceId={ws.id} pages={others} />
           <AddPageButton templates={templates.map((t) => ({ id: t.id, name: t.name, workspaceIds: t.workspaceIds }))} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))} defaultWorkspace={ws.id} canHide={await vaultUnlocked() && (await me())?.role === "admin"} />

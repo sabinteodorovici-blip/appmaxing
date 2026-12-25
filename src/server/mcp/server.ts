@@ -14,6 +14,7 @@ import * as assets from "../services/assets";
 import * as posts from "../services/posts";
 import * as content from "../services/content";
 import * as workspacesSvc from "../services/workspaces";
+import * as clientsSvc from "../services/clients";
 import { buildDailyReport } from "../services/daily-report";
 import { alertsConfigInput, getAlertsConfig, lastAlertsRun, runAlerts, updateAlertsConfig } from "../services/alerts";
 import { getOutlierConfig, runOutlierBoost, updateOutlierConfig } from "../services/outliers";
@@ -820,13 +821,26 @@ export function createAppMaxingMcp(opts: McpOptions) {
 
   tool(
     "list_workspaces",
-    "Workspace-urile (brandurile) cu Paginile lor.",
+    "Workspace-urile (brandurile) cu clientul (al cui e: ex. Sabin, Mama, Tata) si Paginile lor.",
     {},
     async () => {
-      const [wss, pgs] = await Promise.all([workspacesSvc.listWorkspaces(), pagesSvc.listPages()]);
-      return wss.map((w) => ({ id: w.id, name: w.name, pages: pgs.filter((p) => p.workspaceId === w.id).map((p) => ({ id: p.id, name: p.name, platform: p.platform, repurpose: p.repurpose })) }));
+      const [wss, pgs, clients] = await Promise.all([workspacesSvc.listWorkspaces(), pagesSvc.listPages(), clientsSvc.listClients()]);
+      return wss.map((w) => ({ id: w.id, name: w.name, client: clients.find((c) => c.id === w.clientId)?.name ?? null, pages: pgs.filter((p) => p.workspaceId === w.id).map((p) => ({ id: p.id, name: p.name, platform: p.platform, repurpose: p.repurpose })) }));
     },
     { readOnlyHint: true },
+  );
+
+  tool(
+    "assign_client",
+    "Pune workspaces la un client (al cui e brandul: ex. Sabin, Mama, Tata), dupa nume. Clientul se creeaza daca nu exista. client gol = scoate clientul. Fara workspaceIds = doar creeaza clientul. Intoarce toti clientii.",
+    { client: z.string().max(60), workspaceIds: z.array(z.string()).max(500).optional() },
+    async ({ client, workspaceIds }) => {
+      const name = client.trim();
+      const found = name ? (await clientsSvc.listClients()).find((c) => c.name.toLowerCase() === name.toLowerCase()) : undefined;
+      const target = name ? (found ?? (await clientsSvc.createClient({ name }))) : null;
+      const assigned = await clientsSvc.assignWorkspacesToClient(workspaceIds ?? [], target?.id ?? null);
+      return { assigned, clients: (await clientsSvc.listClients()).map((c) => ({ id: c.id, name: c.name })) };
+    },
   );
 
   tool(
