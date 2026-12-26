@@ -20,7 +20,7 @@ process.env.APPMAXING_SECRET = "test-secret-0123456789abcdef";
 /** Graph API simulat: suficient cat sa treaca prin toti pasii reali (OAuth, paginare, rupload, polling). */
 type Call = { method: string; path: string; query: URLSearchParams; form: URLSearchParams; headers: http.IncomingHttpHeaders; bytes: number };
 const calls: Call[] = [];
-const state = { fbStatusPolls: 0, igPolls: 0, ruploadFailOnce: true, followers: 10, refuseLikes: false, reels: [] as Array<Record<string, unknown>>, finishError: null as null | { code: number; message: string; status: number } };
+const state = { fbStatusPolls: 0, igPolls: 0, ruploadFailOnce: true, followers: 10, refuseLikes: false, reels: [] as Array<Record<string, unknown>>, rejectAi: false, finishError: null as null | { code: number; message: string; status: number } };
 
 const PAGES = [
   { id: "P1", name: "Gadgets Daily", access_token: "page-token-1", tasks: ["CREATE_CONTENT", "MANAGE"], picture: { data: { url: "https://x/p1.jpg" } },
@@ -51,6 +51,8 @@ const server = http.createServer((req, res) => {
     const q = u.searchParams;
 
     if (auth === "bad-token") return send(res, 400, { error: { message: "Error validating access token: Session has expired", code: 190, error_subcode: 463 } });
+    if (state.rejectAi && form.has("is_ai_generated")) return send(res, 400, { error: { message: "(#100) Param is_ai_generated is not supported", code: 100 } });
+
     // Login direct cu Instagram: token de sistem, fara Pagini
     if (auth === "ig-direct") {
       if (p === "me/assigned_instagram_accounts") return send(res, 200, { data: igAssigned });
@@ -416,6 +418,23 @@ describe("Meta: conectare si publicare", async () => {
     // fisier lipsa
     const e5 = await publishToMeta((await req((await byExt("facebook", "P1")).id, { videoFile: path.join(tmp, "nu-exista.mp4") }))).catch((e) => e);
     expect(e5.message).toMatch(/not found/);
+  });
+
+  it("nu publica nimic fara eticheta AI daca Meta o refuza (Facebook si Instagram)", async () => {
+    state.rejectAi = true;
+    for (const [platform, ext, step] of [["facebook", "P1", "/v26.0/P1/video_reels"], ["instagram", "IG1", "/v26.0/IG1/media"]] as const) {
+      const from = calls.length;
+      const e = await publishToMeta(await req((await byExt(platform, ext)).id)).catch((x) => x);
+      expect(e).toBeInstanceOf(PublishError);
+      expect(e.retryable).toBe(false);
+      expect(e.message).toMatch(/refused the AI label, so nothing was published/);
+      const made = calls.slice(from);
+      const publishing = made.filter((c) => c.path === step && c.form.get("upload_phase") !== "start");
+      expect(publishing).toHaveLength(1);
+      expect(publishing[0].form.get("is_ai_generated")).toBe("true");
+      expect(made.some((c) => c.path.endsWith("/media_publish"))).toBe(false);
+    }
+    state.rejectAi = false;
   });
 
   describe("login direct cu Instagram, fara Pagina Facebook", async () => {
