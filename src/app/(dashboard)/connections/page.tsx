@@ -3,6 +3,8 @@ import { Connections } from "@/components/meta/connections";
 import { listAccounts, META_SCOPES } from "@/server/meta/accounts";
 import { listPages, publicPage } from "@/server/services/pages";
 import { listRenders } from "@/server/services/renders";
+import { FreshAccounts } from "@/components/ai-influencer/mark";
+import { freshAccounts } from "@/server/services/ai-influencer";
 import { instagramLoginConfigured, metaConfig, metaConfigured } from "@/server/config";
 
 export const metadata = { title: "Connections" };
@@ -20,6 +22,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         title="Connections"
         subtitle="The Facebook and Instagram logins AppMaxing uses to publish Reels. Tokens are stored encrypted and never reach the browser."
       />
+      <FreshAccounts accounts={await freshAccounts(sp.fresh)} />
       <Connections
         flash={{ ok: sp.ok ?? null, error: sp.error ?? null, fb: sp.fb ?? null, ig: sp.ig ?? null, created: sp.created ?? null, linked: sp.linked ?? null }}
         setup={{ igConfigured: instagramLoginConfigured() && (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, configured: metaConfigured() && (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, secretSet: (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, appId: c.appId || null, redirectUri: c.redirectUri, version: c.version, scopes: META_SCOPES }}

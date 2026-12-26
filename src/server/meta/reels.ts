@@ -12,6 +12,8 @@ export type ReelInput = {
   firstComment?: string | null;
   /** Eticheta "AI info" pusa de noi la publicare (is_ai_generated). Implicit true: tot continutul nostru e facut cu AI. */
   aiGenerated?: boolean;
+  /** Daca Meta refuza eticheta, nu publicam deloc (conturile AI Influencer). Implicit publicam fara ea. */
+  requireAiLabel?: boolean;
   signal?: AbortSignal;
   log?: Log;
 };
@@ -60,12 +62,12 @@ function isUnknownAiParam(e: unknown) {
 
 type Form = Record<string, string | number | boolean | null | undefined>;
 
-async function withAiLabel<T>(params: Form, ai: boolean, call: (p: Form) => Promise<T>, log: Log) {
+async function withAiLabel<T>(params: Form, ai: boolean, call: (p: Form) => Promise<T>, log: Log, required = false) {
   if (!ai) return call(params);
   try {
     return await call({ ...params, is_ai_generated: true });
   } catch (e) {
-    if (!isUnknownAiParam(e)) throw e;
+    if (required || !isUnknownAiParam(e)) throw e;
     log(`[meta] is_ai_generated refuzat de Graph (${(e as Error).message}); public fara eticheta`);
     return call(params);
   }
@@ -127,6 +129,7 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
       input.aiGenerated ?? true,
       (p) => graphPost(`${pageId}/video_reels`, p, token, signal),
       log,
+      input.requireAiLabel,
     );
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -215,6 +218,7 @@ export async function publishInstagramReel(igUserId: string, input: ReelInput & 
     input.aiGenerated ?? true,
     (p) => graphPost<{ id: string; uri?: string }>(`${igUserId}/media`, p, token, signal),
     log,
+    input.requireAiLabel,
   );
   const id = container.id;
   log(`[meta] IG container ${id}: upload ${(size / 1e6).toFixed(1)} MB`);

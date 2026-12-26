@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Copy, ExternalLink, KeyRound, Link2, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { Card, CardHeader, EmptyState } from "@/components/ui/card";
 import { Button, buttonClass } from "@/components/ui/button";
+import { AiTag } from "@/components/ui/ai-tag";
 import { Badge, PlatformBadge } from "@/components/ui/badge";
 import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
 import { InstagramIcon } from "@/components/brand/platform-icons";
@@ -18,7 +19,7 @@ type Account = {
 };
 type Page = {
   id: string; name: string; platform: string; handle: string | null; active: boolean; externalId: string | null;
-  metaAccountId: string | null; avatarUrl: string | null; tokenStatus: string; connected: boolean; linkedPageId: string | null;
+  metaAccountId: string | null; avatarUrl: string | null; tokenStatus: string; connected: boolean; linkedPageId: string | null; aiInfluencer?: true;
 };
 type Setup = { configured: boolean; igConfigured: boolean; secretSet: boolean; appId: string | null; redirectUri: string; version: string; scopes: string[] };
 type Flash = { ok: string | null; error: string | null; fb: string | null; ig: string | null; created: string | null; linked: string | null };
@@ -154,6 +155,7 @@ export function Connections({ flash, setup, accounts, pages, renders }: {
                         {p.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" /> : <div className="h-8 w-8 rounded-full bg-bg-soft" />}
                         <div className="min-w-0">
                           <div className="flex items-center gap-2"><span className="truncate font-medium">{p.name}</span><PlatformBadge platform={p.platform} /></div>
+                          {p.aiInfluencer && <AiTag className="my-1" />}
                           <div className="text-xs text-subtle">
                             {p.platform === "instagram" && p.linkedPageId ? `via ${pages.find((x) => x.id === p.linkedPageId)?.name ?? "FB Page"}` : `ID ${p.externalId}`}
                           </div>

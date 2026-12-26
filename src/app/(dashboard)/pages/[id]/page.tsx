@@ -3,6 +3,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, Clock, ExternalLink, Eye, Heart, MessageCircle, Repeat2, Users } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { AiTag } from "@/components/ui/ai-tag";
+import { AiPanel } from "@/components/ai-influencer/panel";
+import { MarkSwitch } from "@/components/ai-influencer/mark";
+import { aiPlan, listSounds } from "@/server/services/ai-influencer";
 import { LinkButton } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/brand/platform-icons";
 import { AreaChart } from "@/components/analytics/area-chart";
@@ -13,7 +17,7 @@ import { ShopifyCard } from "@/components/pages/shopify-card";
 import { AutopilotCard, PageContentGrid, PageToggles, ProfileCard, QueueGrid } from "@/components/pages/page-detail";
 import { autopilotStatus } from "@/server/services/autopilot";
 import { dayKeys, followerHistory, pageStats, publishedOnPage } from "@/server/services/analytics";
-import { getPage } from "@/server/services/pages";
+import { getPage, publicPage } from "@/server/services/pages";
 import { listTemplates } from "@/server/services/templates";
 import { listWorkspaces } from "@/server/services/workspaces";
 import { listVideos } from "@/server/services/videos";
@@ -27,8 +31,8 @@ import { compact, pct, timeAgo, nowMs } from "@/lib/utils";
 
 export const metadata = { title: "Page" };
 
-type Tab = "overview" | "queue" | "content" | "posted" | "settings";
-const TABS: Tab[] = ["overview", "queue", "content", "posted", "settings"];
+type Tab = "overview" | "ai" | "queue" | "content" | "posted" | "settings";
+const TABS: Tab[] = ["overview", "ai", "queue", "content", "posted", "settings"];
 
 function Insight({ label, value, hint }: { label: string; value: React.ReactNode; hint: string }) {
   return (
@@ -43,9 +47,12 @@ function Insight({ label, value, hint }: { label: string; value: React.ReactNode
 export default async function PageDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : "overview";
-  const page = await getPage(id);
+  const [page, user] = await Promise.all([getPage(id), me()]);
   if (!page) notFound();
+  const isAdmin = user?.role === "admin";
+  const canMark = isAdmin && (page.platform === "facebook" || page.platform === "instagram");
+  const aiTab = isAdmin && page.aiInfluencer;
+  const tab: Tab = TABS.includes(sp.tab as Tab) && (sp.tab !== "ai" || aiTab) ? (sp.tab as Tab) : "overview";
   const days = 30;
   const [stats, items, published] = await Promise.all([
     pageStats({ days }),
@@ -132,11 +139,14 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
         </div>
       </div>
     );
+  } else if (tab === "ai") {
+    const [plan, library, clips] = await Promise.all([aiPlan(id), listSounds(), listVideos()]);
+    body = <AiPanel plan={plan} library={library} clips={clips.filter((v) => v.status === "ready").map((v) => ({ id: v.id, title: v.title }))} />;
   } else if (tab === "queue") {
-    const ap = await autopilotStatus(page);
+    const ap = page.aiInfluencer ? null : await autopilotStatus(page);
     body = (
       <>
-        <AutopilotCard page={{ id: page.id, autopilot: page.autopilot, active: page.active, postsPerDay: page.postsPerDay, repurpose: page.repurpose }} status={ap} />
+        {ap && <AutopilotCard page={{ id: page.id, autopilot: page.autopilot, active: page.active, postsPerDay: page.postsPerDay, repurpose: page.repurpose }} status={ap} />}
         <div className="mb-4 flex items-center justify-between">
           <div className="text-sm font-medium">Ready to post <span className="ml-1 text-subtle">{queue.length}</span></div>
           <LinkButton size="sm" variant="secondary" href={`/composer?page=${page.id}`}>Schedule more</LinkButton>
@@ -190,20 +200,28 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
       </>
     );
   } else {
-    const [templates, workspaces, user] = await Promise.all([listTemplates(), listWorkspaces(), me()]);
+    const [templates, workspaces] = await Promise.all([listTemplates(), listWorkspaces()]);
     body = (
+      <div className="space-y-5">
+      {canMark && (
+        <Card>
+          <CardHeader title="AI Influencer" subtitle="Only admins see this" />
+          <div className="p-5"><MarkSwitch pageId={page.id} name={page.name} marked={page.aiInfluencer} detailed /></div>
+        </Card>
+      )}
       <Card>
         <CardHeader title="Settings" subtitle="Name, workspace, template, posting goal and anti-spam spacing" />
         <div className="p-5">
           <PageSettings
-            page={{ ...page, workspaceId: page.workspaceId ?? null }}
+            page={{ ...publicPage(page), workspaceId: page.workspaceId ?? null }}
             connected={!!page.externalId}
-            canHide={user?.role === "admin" && (await vaultUnlocked())}
+            canHide={isAdmin && (await vaultUnlocked())}
             templates={templates.map((t) => ({ id: t.id, name: t.name, workspaceIds: t.workspaceIds }))}
             workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))}
           />
         </div>
       </Card>
+      </div>
     );
   }
 
@@ -215,19 +233,20 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
           <Avatar src={page.avatarUrl} name={page.name} className="h-14 w-14 text-lg" />
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight">{page.name}</h1>
+            {page.aiInfluencer && <AiTag size="lg" className="my-1" />}
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
               <PlatformIcon platform={page.platform} className="h-4 w-4" />
               {page.handle && <span>{page.handle}</span>}
               {s.workspaceName && <Link href={`/workspaces/${page.workspaceId}`} className="flex items-center gap-1.5 hover:text-fg"><span className="h-2 w-2 rounded-full" style={{ background: s.workspaceColor ?? undefined }} />{s.workspaceName}</Link>}
               {s.connected ? <Badge tone="ok">Connected</Badge> : <Badge tone={page.externalId ? "danger" : "neutral"}>{page.externalId ? "Reconnect needed" : "Not connected"}</Badge>}
               {page.repurpose && <Badge tone="violet"><Repeat2 className="h-3 w-3" />Repurposing</Badge>}
-              {page.autopilot && <Badge tone="volt">Autopilot · {page.postsPerDay}/day</Badge>}
+              {page.autopilot && !page.aiInfluencer && <Badge tone="volt">Autopilot · {page.postsPerDay}/day</Badge>}
               {page.hidden && <Badge tone="violet">Hidden</Badge>}
             </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <PageToggles pageId={page.id} active={page.active} repurpose={page.repurpose} autopilot={page.autopilot} />
+          <PageToggles pageId={page.id} active={page.active} repurpose={page.repurpose} autopilot={page.aiInfluencer ? null : page.autopilot} />
           <ResyncButton pageId={page.id} />
           {!s.connected && (page.platform === "facebook" || page.platform === "instagram") && <ConnectCta label="Connect" workspaceId={page.workspaceId ?? undefined} />}
           <LinkButton size="sm" variant="primary" href={`/composer?page=${page.id}`}>Schedule post</LinkButton>
@@ -247,6 +266,7 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
 
       <LinkTabs active={tab} tabs={[
         { id: "overview", label: "Overview", href: tabHref("overview") },
+        ...(aiTab ? [{ id: "ai", label: "AI Influencer", href: tabHref("ai") }] : []),
         { id: "queue", label: "Queue", href: tabHref("queue"), count: queue.length },
         { id: "content", label: "Content", href: tabHref("content") },
         { id: "posted", label: "Posted", href: tabHref("posted"), count: published.length },

@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, CalendarClock, CircleAlert, ExternalLink, Ey
 import { Card, CardHeader, EmptyState } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { AiTag } from "@/components/ui/ai-tag";
 import { PlatformIcon } from "@/components/brand/platform-icons";
 import { AreaChart } from "@/components/analytics/area-chart";
 import { Avatar, KpiRow, LinkTabs } from "@/components/analytics/bits";
@@ -175,6 +176,7 @@ function TopPostCard({ p, rank }: { p: Dashboard["topPosts"][number]; rank: numb
           {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="text-subtle hover:text-fg" title="Open on platform"><ExternalLink className="h-4 w-4" /></a>}
         </div>
         <div className="mt-2 flex items-center gap-1.5 truncate text-sm font-medium"><PlatformIcon platform={p.platform} className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{p.pageName}</span></div>
+        {p.aiInfluencer && <AiTag size="sm" className="mt-1 self-start" />}
         <div className="mt-1 flex items-center gap-1 font-display text-xl font-bold">{compact(p.views ?? 0)} <Eye className="h-4 w-4 text-subtle" /></div>
         <div className="flex gap-3 text-xs text-muted">
           <span className="flex items-center gap-1"><Heart className="h-3 w-3" /> {compact(p.likes ?? 0)}</span>
@@ -208,7 +210,7 @@ function TodayCard({ d }: { d: Dashboard }) {
           <li key={u.id} className="flex items-center gap-3 px-5 py-2.5">
             <Avatar src={u.avatarUrl} name={u.pageName} className="h-7 w-7" />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 truncate text-sm"><PlatformIcon platform={u.platform} className="h-3 w-3 shrink-0" /> <span className="truncate">{u.pageName}</span></div>
+              <div className="flex items-center gap-1.5 truncate text-sm"><PlatformIcon platform={u.platform} className="h-3 w-3 shrink-0" /> <span className="truncate">{u.pageName}</span>{u.aiInfluencer && <AiTag size="sm" />}</div>
               <div className="truncate text-xs text-subtle">{new Date(u.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}, {timeUntil(u.at)} · {u.title}</div>
             </div>
           </li>
@@ -285,6 +287,7 @@ function Analytics({ d, days, ws, workspaces }: { d: Dashboard; days: number; ws
                   <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded bg-black/70 px-1.5 text-xs"><Eye className="h-3 w-3" /> {compact(p.views ?? 0)}</span>
                 </div>
                 <div className="mt-1.5 truncate text-xs text-muted group-hover:text-fg">{p.pageName}</div>
+                {p.aiInfluencer && <AiTag size="sm" className="mt-1" />}
               </a>
             ))}
           </div>
@@ -309,7 +312,7 @@ function Status({ d }: { d: Dashboard }) {
               <li key={p.id} className="flex items-center gap-3 px-5 py-3">
                 <Avatar src={p.avatarUrl} name={p.name} className="h-8 w-8" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-sm"><PlatformIcon platform={p.platform} className="h-3.5 w-3.5" /> <Link href={`/pages/${p.id}`} className="truncate hover:underline">{p.name}</Link>
+                  <div className="flex items-center gap-2 text-sm"><PlatformIcon platform={p.platform} className="h-3.5 w-3.5" /> <Link href={`/pages/${p.id}`} className="truncate hover:underline">{p.name}</Link>{p.aiInfluencer && <AiTag size="sm" />}
                     {p.workspaceName && <span className="text-xs text-subtle">{p.workspaceName}</span>}</div>
                   <div className="text-xs text-muted">{p.attention}</div>
                 </div>
@@ -327,6 +330,7 @@ function Status({ d }: { d: Dashboard }) {
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm">{f.title} · <span className="text-muted">{f.pageName}</span></div>
+                  {f.aiInfluencer && <AiTag size="sm" className="my-1" />}
                   <div className="line-clamp-2 text-xs text-subtle">{f.error}</div>
                 </div>
                 <LinkButton size="sm" variant="secondary" href="/posts?status=failed">Open</LinkButton>
@@ -343,7 +347,7 @@ function Status({ d }: { d: Dashboard }) {
             <li key={p.id} className="flex items-center gap-3 px-5 py-3">
               <Avatar src={p.avatarUrl} name={p.name} className="h-8 w-8" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-sm"><PlatformIcon platform={p.platform} className="h-3.5 w-3.5" /> <Link href={`/pages/${p.id}`} className="truncate hover:underline">{p.name}</Link>
+                <div className="flex items-center gap-2 text-sm"><PlatformIcon platform={p.platform} className="h-3.5 w-3.5" /> <Link href={`/pages/${p.id}`} className="truncate hover:underline">{p.name}</Link>{p.aiInfluencer && <AiTag size="sm" />}
                   {p.workspaceName && <span className="text-xs text-subtle">{p.workspaceName}</span>}</div>
                 <div className="text-xs text-muted">{p.lastPostAt ? `Last post ${timeAgo(p.lastPostAt)}` : "No posts yet"} · goal {p.postsPerDay} a day</div>
               </div>

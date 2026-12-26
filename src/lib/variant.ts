@@ -1,4 +1,5 @@
 import type { TemplateSpec, HookItem } from "./template-schema";
+import type { AiRecipe } from "./ai-influencer";
 
 export type VariantParams = {
   seed: string;
@@ -14,6 +15,7 @@ export type VariantParams = {
   trimEndMs: number; // taiat in plus la final
   captionHighlight: string | null;
   hookTexts: Record<string, string>; // hookId -> text ales
+  ai?: AiRecipe; // reluare AI Influencer: montaj, sunet, subtitrari puse la loc
   repurposed?: boolean; // varianta noua la fiecare upload (taiere aleatoare + mici modificari)
 };
 

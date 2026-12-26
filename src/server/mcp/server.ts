@@ -19,6 +19,7 @@ import { buildDailyReport } from "../services/daily-report";
 import { alertsConfigInput, getAlertsConfig, lastAlertsRun, runAlerts, updateAlertsConfig } from "../services/alerts";
 import { getOutlierConfig, runOutlierBoost, updateOutlierConfig } from "../services/outliers";
 import { resyncMeta } from "../meta/resync";
+import * as ai from "../services/ai-influencer";
 import { runAs } from "../scope";
 import { PRODUCT_STATUSES } from "../services/products";
 import type { HookItem } from "@/lib/template-schema";
@@ -479,7 +480,7 @@ export function createAppMaxingMcp(opts: McpOptions) {
     "Paginile (conturile) pe care se posteaza; fiecare primeste o varianta unica a videoului.",
     { onlyActive: z.boolean().optional() },
     async ({ onlyActive }) =>
-      (await pagesSvc.listPages(onlyActive ?? false)).map((p) => ({ id: p.id, name: p.name, platform: p.platform, handle: p.handle, active: p.active, defaultTemplateId: p.defaultTemplateId, hookPool: p.hookPool })),
+      (await pagesSvc.listPages(onlyActive ?? false)).map((p) => ({ id: p.id, name: p.name, platform: p.platform, handle: p.handle, active: p.active, defaultTemplateId: p.defaultTemplateId, hookPool: p.hookPool, ...(p.aiInfluencer ? { aiInfluencer: true } : {}) })),
     { readOnlyHint: true },
   );
 
@@ -910,6 +911,86 @@ export function createAppMaxingMcp(opts: McpOptions) {
       const p = await pagesSvc.updatePage(pageId, clean);
       if (!p) throw new Error("Pagina inexistenta");
       return { id: p.id, name: p.name, bio: p.bio, bioLink: p.bioLink, profileUrl: p.profileUrl, storyLink: p.storyLink, repurpose: p.repurpose, autopilot: p.autopilot, postsPerDay: p.postsPerDay, warmupFrom: p.warmupFrom };
+    },
+  );
+
+  // ---------------- AI Influencer (doar admin) ----------------
+
+  tool(
+    "set_ai_influencer",
+    "Marcheaza un cont FB / IG ca AI Influencer (personaj AI) si ii schimba regulile. Marcarea NU porneste nimic: autopilot e separat, oprit implicit. " +
+      "Un cont marcat nu mai e atins de autopilotul de produse si nici de split test. aiInfluencer=false scoate marcajul si anuleaza reluarile programate.",
+    {
+      pageId: z.string(),
+      aiInfluencer: z.boolean().optional(),
+      autopilot: z.boolean().optional().describe("Programeaza singur reluarile; porneste-l doar cand o cere proprietarul"),
+      minViews: z.number().int().min(1).optional().describe("De la cate views in primele 7 zile se considera ca un clip a prins"),
+      countFrom: z.union([z.string(), z.number()]).optional().describe("Conteaza doar reel-urile postate dupa data asta (ISO sau ms). La marcare: momentul marcarii"),
+      mirror: z.boolean().optional(),
+      montage: z.boolean().optional(),
+      info: z.boolean().optional(),
+      sound: z.boolean().optional(),
+    },
+    ({ pageId, countFrom, ...rest }) => ai.updateAiPage(pageId, { ...rest, countFrom: toMs(countFrom) }),
+  );
+
+  tool(
+    "ai_influencer_plan",
+    "Planul de reluari. Cu pageId: fiecare reel original, daca a prins in 7 zile, ce variatii gratuite se pot face si de ce lipsesc celelalte, ce e deja reluat, ideile cu credite. " +
+      "Fara pageId: toate conturile FB / IG si care sunt marcate. Nu programeaza si nu genereaza nimic.",
+    { pageId: z.string().optional() },
+    async ({ pageId }) => {
+      if (!pageId) return ai.aiOverview();
+      const [plan, library] = await Promise.all([ai.aiPlan(pageId), ai.listSounds()]);
+      return { ...plan, items: plan.items.map((i) => ({ ...i, publishedAt: iso(i.publishedAt), dueAt: iso(i.dueAt) })), ...library };
+    },
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "ai_influencer_clip",
+    "Pregateste un clip pentru reluare. text: burned (are scris in imagine) sau clean. Pentru oglindire, un clip burned are nevoie de cleanVideoId (acelasi clip fara scris, importat cu import_video) si de subtitles (SRT, sau \"\" daca nu are nevoie). " +
+      "info = randuri noi pe ecran, scrise de noi, in engleza. Nu folosi hook-uri luate de la competitori.",
+    {
+      videoId: z.string(),
+      text: z.enum(["unknown", "clean", "burned"]).optional(),
+      cleanVideoId: z.string().nullable().optional(),
+      subtitles: z.string().max(50_000).nullable().optional(),
+      info: z.array(z.string().min(1).max(200)).max(4).optional(),
+      caption: z.string().max(5000).nullable().optional().describe("Descrierea reluarii; null = cea originala"),
+      soundAssetId: z.string().nullable().optional(),
+      voiceAssetId: z.string().nullable().optional().describe("Doar vocea personajului; cu ea fundalul vechi dispare de tot"),
+    },
+    ({ videoId, ...kit }) => ai.updateClipKit(videoId, kit),
+  );
+
+  tool(
+    "ai_influencer_reel",
+    "Decizii pe un reel original din plan: link (leaga un reel postat de mana de clipul lui), approve (reia-l chiar daca views-urile din ziua 7 nu s-au citit sau pare deja reluat), dismiss (nu-l relua), restore, " +
+      "credit (noteaza raspunsul proprietarului la o idee care costa credite; nu genereaza nimic).",
+    {
+      pageId: z.string(),
+      externalId: z.string(),
+      action: z.enum(["link", "approve", "dismiss", "restore", "credit"]),
+      videoId: z.string().nullable().optional().describe("Pentru link; null scoate legatura"),
+      key: z.string().optional().describe("Pentru credit: cheia ideii din plan"),
+      answer: z.enum(["approved", "declined"]).nullable().optional().describe("Pentru credit"),
+    },
+    ({ pageId, externalId, ...a }) => ai.updateAiItem(pageId, externalId, ai.aiItemInput.parse(a)),
+  );
+
+  tool(
+    "ai_influencer_sound",
+    "Adauga un sunet de la un link direct (mp3, m4a, aac, wav, ogg): kind=sound e fundal nou pentru reluari, kind=voice e doar vocea unui clip. removeId sterge unul.",
+    { url: z.string().url().optional(), kind: z.enum(["sound", "voice"]).default("sound"), name: z.string().max(120).optional(), removeId: z.string().optional() },
+    async ({ url, kind, name, removeId }) => {
+      await ai.assertAdmin();
+      if (removeId) await ai.removeSound(removeId);
+      if (url) {
+        const got = await downloadToTemp(url);
+        await assets.importSound(got.tmpPath, got.filename, kind, name);
+      }
+      return ai.listSounds();
     },
   );
 

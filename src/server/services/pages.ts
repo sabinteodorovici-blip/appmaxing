@@ -36,8 +36,10 @@ export const pageInput = z.object({
 
 /** Pagina fara token, pentru UI si API. Token-ul nu iese niciodata din server. */
 export function publicPage(p: Page) {
-  const { accessTokenEnc, shopifyTokenEnc, ...rest } = p;
-  return { ...rest, connected: !!accessTokenEnc && !!p.externalId && p.tokenStatus === "ok", shopifyConnected: !!shopifyTokenEnc && !!p.shopifyDomain };
+  // Marcajul AI Influencer exista doar pentru admin: pe conturile celorlalti campurile nici nu apar.
+  const { accessTokenEnc, shopifyTokenEnc, aiInfluencer, aiSettings: _settings, ...rest } = p;
+  void _settings;
+  return { ...rest, ...(aiInfluencer ? { aiInfluencer: true as const } : {}), connected: !!accessTokenEnc && !!p.externalId && p.tokenStatus === "ok", shopifyConnected: !!shopifyTokenEnc && !!p.shopifyDomain };
 }
 export type PublicPage = ReturnType<typeof publicPage>;
 
@@ -102,6 +104,7 @@ export async function updatePage(id: string, input: Partial<z.input<typeof pageI
   const data = Object.fromEntries(Object.entries(parsed).filter(([k]) => k in rest)) as typeof parsed;
   const before = await getPage(id);
   if (!before) return null;
+  if (data.autopilot && !before.autopilot && before.aiInfluencer) throw new Error("This is an AI Influencer account. It uses its own autopilot.");
   await checkWorkspace(data.workspaceId);
   if (data.hidden !== undefined && !(await vaultUnlocked())) throw Object.assign(new Error("Unlock hidden pages first"), { status: 403 });
   const patch: Partial<Page> = { ...data };

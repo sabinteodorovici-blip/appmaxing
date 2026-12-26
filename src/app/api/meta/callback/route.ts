@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     const workspaceId = req.cookies.get("meta_oauth_ws")?.value || null;
     if (req.cookies.get("meta_oauth_provider")?.value === "instagram") {
       const r = await connectInstagramWithCode(code, { label, workspaceId });
-      return back({ ok: r.names.join(", "), fb: "0", ig: String(r.sync.instagram), created: String(r.sync.created), linked: String(r.sync.linked) });
+      return back({ ok: r.names.join(", "), fb: "0", ig: String(r.sync.instagram), created: String(r.sync.created), linked: String(r.sync.linked), fresh: r.sync.pageIds.slice(0, 40).join(",") });
     }
     const { token, expiresAt } = await exchangeCode(code);
     const { account, sync } = await connectWithToken(token, { label, expiresAt, workspaceId });
@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
       ig: String(sync.instagram),
       created: String(sync.created),
       linked: String(sync.linked),
+      fresh: sync.pageIds.slice(0, 40).join(","),
     });
   } catch (e) {
     console.error(e);
