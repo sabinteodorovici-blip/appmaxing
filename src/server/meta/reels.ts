@@ -52,7 +52,8 @@ async function uploadWithResume(
 /**
  * Meta (dec 2026): continutul AI realist neetichetat nu mai e recomandat la oameni noi, iar
  * Paginile noi (0 urmaritori) traiesc doar din recomandari => 0 views. Eticheta pusa de noi e
- * neutra pentru reach. Daca versiunea Graph nu cunoaste campul, reincercam fara el.
+ * neutra pentru reach. Regula: nimic nu iese fara eticheta. Daca Meta refuza campul, postarea esueaza
+ * cu motivul clar (alerta pe Telegram vine din alerts.ts), inainte sa apara ceva pe Pagina.
  */
 function isUnknownAiParam(e: unknown) {
   return e instanceof MetaError && /is_ai_generated/i.test(e.message);
@@ -60,14 +61,13 @@ function isUnknownAiParam(e: unknown) {
 
 type Form = Record<string, string | number | boolean | null | undefined>;
 
-async function withAiLabel<T>(params: Form, ai: boolean, call: (p: Form) => Promise<T>, log: Log) {
+async function withAiLabel<T>(params: Form, ai: boolean, call: (p: Form) => Promise<T>) {
   if (!ai) return call(params);
   try {
     return await call({ ...params, is_ai_generated: true });
   } catch (e) {
     if (!isUnknownAiParam(e)) throw e;
-    log(`[meta] is_ai_generated refuzat de Graph (${(e as Error).message}); public fara eticheta`);
-    return call(params);
+    throw new MetaError(`Meta refused the AI label, so nothing was published (we never post without it). ${(e as Error).message}`, { status: 400 });
   }
 }
 
@@ -126,7 +126,6 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
       },
       input.aiGenerated ?? true,
       (p) => graphPost(`${pageId}/video_reels`, p, token, signal),
-      log,
     );
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -214,7 +213,6 @@ export async function publishInstagramReel(igUserId: string, input: ReelInput & 
     },
     input.aiGenerated ?? true,
     (p) => graphPost<{ id: string; uri?: string }>(`${igUserId}/media`, p, token, signal),
-    log,
   );
   const id = container.id;
   log(`[meta] IG container ${id}: upload ${(size / 1e6).toFixed(1)} MB`);

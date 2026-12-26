@@ -75,5 +75,5 @@ export const metaPublisher: Publisher = {
   id: "meta",
   platforms: ["facebook", "instagram"],
   canPublish: isMetaConnected,
-  publish: (req) => publishToMeta(req),
+  publish: (req) => publishToMeta(req, { log: console.log }),
 };
