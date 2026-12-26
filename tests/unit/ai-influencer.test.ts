@@ -56,6 +56,10 @@ describe("AI Influencer: ce variatii gratuite se pot face", () => {
   const plan = (kit: Parameters<typeof clipKit>[0], c: typeof clean | null = null, s = {}) => planVariation({ video, clean: c, kit: clipKit(kit), settings: aiSettings(s), sounds: ["s1"], voices: ["vo"], seed: "r" });
   it("oglindeste doar cand scrisul nu iese pe dos", () => {
     expect(plan({}).mirror).toBe(false);
+    expect(plan({}).missing).toMatch(/say if/);
+    expect(plan({ text: "burned" }).missing).toMatch(/without the text, and its subtitles/);
+    expect(plan({ text: "clean" }).missing).toBeNull();
+    expect(plan({ text: "burned" }, null, { mirror: false }).missing).toBeNull();
     expect(plan({ text: "clean" })).toMatchObject({ mirror: true, useClean: false });
     expect(plan({ text: "burned" }).steps[0].note).toMatch(/no clean version/);
     expect(plan({ text: "burned", cleanVideoId: "c" }, clean).steps[0].note).toMatch(/add the subtitles/);

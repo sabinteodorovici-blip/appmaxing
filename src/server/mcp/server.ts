@@ -937,6 +937,7 @@ export function createAppMaxingMcp(opts: McpOptions) {
   tool(
     "ai_influencer_plan",
     "Planul de reluari. Cu pageId: fiecare reel original, daca a prins in 7 zile, ce variatii gratuite se pot face si de ce lipsesc celelalte, ce e deja reluat, ideile cu credite. " +
+      "state=held: a ajuns la termen, dar asteapta si nu se posteaza neoglindit; `missing` spune ce trebuie completat (apare si inainte de ziua 7). " +
       "Fara pageId: toate conturile FB / IG si care sunt marcate. Nu programeaza si nu genereaza nimic.",
     { pageId: z.string().optional() },
     async ({ pageId }) => {
