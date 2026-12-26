@@ -3,7 +3,7 @@
  * Fiecare Pagina primeste un "target" cu randarea ei unica, caption unic si ora proprie.
  * Folosit de interfata (API) si de serverul MCP.
  */
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, notLike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "../db/client";
 import { fileUrl } from "../config";
@@ -11,10 +11,11 @@ import { newId } from "@/lib/utils";
 import { checkSlot, planPost, Occupancy, nextValidTime, type PageRules, type Slot } from "@/lib/schedule";
 import { buildCaptions, normalizeTag } from "@/lib/caption-variant";
 import { hash32, prng } from "@/lib/variant";
+import { AI_REPOST_PREFIX } from "@/lib/ai-influencer";
 import { cancelByRef } from "../jobs/queue";
 import { createEdit, getEdit, type Edit } from "./edits";
 import { getPage, listPages, type Page } from "./pages";
-import { enqueueRenders, getRender, type Render } from "./renders";
+import { enqueueRenders, getRender, retryRender, type Render } from "./renders";
 import { getSchedulerRules } from "./settings";
 import { ownedBy } from "../scope";
 import { hiddenFilter } from "../vault";
@@ -97,7 +98,8 @@ async function resolveContent(input: { editId?: string; videoId?: string; render
     const [existing] = await getDb()
       .select()
       .from(edits)
-      .where(and(eq(edits.videoId, input.videoId), await ownedBy(edits.ownerId)))
+      // Editurile facute pentru o reluare AI Influencer nu se refolosesc la postari obisnuite.
+      .where(and(eq(edits.videoId, input.videoId), notLike(edits.name, `${AI_REPOST_PREFIX}%`), await ownedBy(edits.ownerId)))
       .orderBy(desc(edits.updatedAt))
       .limit(1);
     edit = existing ?? (await createEdit(input.videoId));
@@ -292,6 +294,7 @@ const targetSelect = {
   target: postTargets,
   pageName: pages.name,
   platform: pages.platform,
+  aiInfluencer: pages.aiInfluencer,
   timezone: pages.timezone,
   renderStatus: renders.status,
   renderThumb: renders.thumbPath,
@@ -538,7 +541,9 @@ export async function retryTarget(id: string) {
   // Daca randarea a esuat, o refacem.
   if (t.renderId) {
     const r = await getRender(t.renderId);
-    if (r && (r.status === "error" || r.status === "canceled")) {
+    if (r && (r.status === "error" || r.status === "canceled") && r.variantParams.ai) {
+      await retryRender(r.id); // reteta reluarii e in randare; una noua ar pierde-o
+    } else if (r && (r.status === "error" || r.status === "canceled")) {
       const [post] = await getDb().select().from(posts).where(eq(posts.id, t.postId)).limit(1);
       if (post?.editId) {
         const { renderIds } = await enqueueRenders(post.editId, [t.pageId]);

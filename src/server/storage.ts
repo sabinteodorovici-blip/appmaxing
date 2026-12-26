@@ -27,6 +27,10 @@ export const MIME: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".ogg": "audio/ogg",
   ".json": "application/json",
 };
 

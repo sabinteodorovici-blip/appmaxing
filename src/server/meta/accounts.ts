@@ -195,12 +195,14 @@ type FbPage = {
 };
 
 export type SyncResult = { facebook: number; instagram: number; created: number; linked: number; lost: number };
+/** Conturile proaspat conectate, ca pagina de dupa login sa intrebe ce fel de conturi sunt. */
+export type FreshPages = { pageIds: string[] };
 
 /**
  * Aduce toate Paginile la care contul are acces (inclusiv cele din Business Manager) si conturile IG legate.
  * Potrivire: dupa id-ul Meta; altfel dupa nume cu o Pagina adaugata manual; altfel se creeaza una noua.
  */
-export async function syncAccount(accountId: string, opts: { workspaceId?: string | null } = {}): Promise<SyncResult> {
+export async function syncAccount(accountId: string, opts: { workspaceId?: string | null } = {}): Promise<SyncResult & FreshPages> {
   const acc = await getAccount(accountId);
   if (!acc) throw new Error("Account not found");
   if (acc.provider === "instagram") return syncInstagramAccount(acc, opts);
@@ -223,7 +225,7 @@ export async function syncAccount(accountId: string, opts: { workspaceId?: strin
     throw e;
   }
 
-  const res: SyncResult = { facebook: 0, instagram: 0, created: 0, linked: 0, lost: 0 };
+  const res: SyncResult & FreshPages = { facebook: 0, instagram: 0, created: 0, linked: 0, lost: 0, pageIds: [] };
   const seen = new Set<string>();
   const removed = new Set(await getRemovedPages(acc.ownerId));
   const now = Date.now();
@@ -285,8 +287,8 @@ export async function syncAccount(accountId: string, opts: { workspaceId?: strin
 }
 
 /** Contul IG conectat direct: un singur profil, cu token-ul lui (fara Pagina Facebook). */
-async function syncInstagramAccount(acc: MetaAccount, opts: { workspaceId?: string | null }): Promise<SyncResult> {
-  const res: SyncResult = { facebook: 0, instagram: 0, created: 0, linked: 0, lost: 0 };
+async function syncInstagramAccount(acc: MetaAccount, opts: { workspaceId?: string | null }): Promise<SyncResult & FreshPages> {
+  const res: SyncResult & FreshPages = { facebook: 0, instagram: 0, created: 0, linked: 0, lost: 0, pageIds: [] };
   const db = getDb();
   const token = decrypt(acc.userTokenEnc);
   const now = Date.now();
@@ -302,7 +304,7 @@ async function syncInstagramAccount(acc: MetaAccount, opts: { workspaceId?: stri
   }
   const handle = ig.username ? `@${ig.username}` : null;
   if (!(await getRemovedPages(acc.ownerId)).includes(removedRef("instagram", acc.fbUserId))) {
-    await upsertConnectedPage(res, {
+    const row = await upsertConnectedPage(res, {
       platform: "instagram",
       externalId: acc.fbUserId,
       name: handle ?? ig.name ?? acc.name,
@@ -318,6 +320,7 @@ async function syncInstagramAccount(acc: MetaAccount, opts: { workspaceId?: stri
       now,
     });
     res.instagram++;
+    res.pageIds = [row.id];
   }
   await db
     .update(metaAccounts)
@@ -327,7 +330,7 @@ async function syncInstagramAccount(acc: MetaAccount, opts: { workspaceId?: stri
 }
 
 async function upsertConnectedPage(
-  res: SyncResult,
+  res: SyncResult & FreshPages,
   d: {
     platform: "facebook" | "instagram";
     externalId: string;
@@ -404,6 +407,7 @@ async function upsertConnectedPage(
       ...patch,
     });
   res.created++;
+  res.pageIds.push(id);
   const [created] = await db.select().from(pages).where(eq(pages.id, id)).limit(1);
   return created;
 }

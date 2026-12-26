@@ -11,6 +11,7 @@ import { publisherMode } from "@/server/publish";
 import { syncMetaStats } from "@/server/meta/stats";
 import { runAutopilot } from "@/server/services/autopilot";
 import { runOutlierBoost } from "@/server/services/outliers";
+import { runAiInfluencer } from "@/server/services/ai-influencer";
 
 const ac = new AbortController();
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
@@ -44,6 +45,8 @@ async function main() {
       { name: "meta-stats", everyMs: 30 * 60_000, run: async () => void (await syncMetaStats({ maxAgeMs: 25 * 60_000, limit: 500 })) },
       // Split test automat: dupa ce s-au adus vizualizarile, outlier-ele primesc variatii pe aceeasi Pagina.
       { name: "outlier-boost", everyMs: 30 * 60_000, run: async () => void (await runOutlierBoost({ log: console.log })) },
+      // Conturile AI Influencer: reluarea clipurilor care au prins, la 7 zile. Programeaza doar unde e pornit de admin.
+      { name: "ai-influencer", everyMs: 30 * 60_000, run: async () => void (await runAiInfluencer({ log: console.log })) },
       { name: "prune-cache", everyMs: 6 * 3600_000, run: async () => pruneCache(config.cacheRetentionDays) },
     ],
   });

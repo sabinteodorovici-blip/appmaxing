@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Layers, Search, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AiTag } from "@/components/ui/ai-tag";
 import { Input, Select } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/components/ui/api";
@@ -198,6 +199,7 @@ export function PagesTable({ pages, workspaces, clients = [], days = 7, hideWork
                         <Avatar src={p.avatarUrl} name={p.name} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{p.name}</span>
+                          {p.aiInfluencer && <AiTag className="my-1" />}
                           <span className="flex min-w-0 items-center gap-1.5 text-xs text-subtle">
                             <PlatformIcon platform={p.platform} className="h-3 w-3 shrink-0" /> {!p.clientName && (PLATFORM_NAMES[p.platform] ?? p.platform)}
                             {p.hidden && <span className="rounded bg-violet/20 px-1.5 text-[10px] font-medium text-[#b9a8ff]">Hidden</span>}
@@ -273,6 +275,7 @@ export function PagesTable({ pages, workspaces, clients = [], days = 7, hideWork
                       <Avatar src={p.avatarUrl} name={p.name} />
                       <span className="min-w-0">
                         <span className="block max-w-[220px] truncate font-medium hover:underline">{p.name}</span>
+                        {p.aiInfluencer && <AiTag className="my-1" />}
                         <span className="flex items-center gap-1.5 text-xs text-subtle">
                           <PlatformIcon platform={p.platform} className="h-3 w-3" /> {PLATFORM_NAMES[p.platform] ?? p.platform}
                           {p.hidden && <span className="rounded bg-violet/20 px-1.5 text-[10px] font-medium text-[#b9a8ff]">Hidden</span>}

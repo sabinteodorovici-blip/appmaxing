@@ -11,6 +11,12 @@ const CT_EXT: Record<string, string> = {
   "video/webm": ".webm",
   "video/x-matroska": ".mkv",
   "video/x-m4v": ".m4v",
+  "audio/mpeg": ".mp3",
+  "audio/mp4": ".m4a",
+  "audio/aac": ".aac",
+  "audio/wav": ".wav",
+  "audio/x-wav": ".wav",
+  "audio/ogg": ".ogg",
 };
 
 function filenameFrom(url: URL, res: Response) {

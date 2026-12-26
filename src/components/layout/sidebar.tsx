@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Bot, CalendarDays, ChevronsUpDown, Clapperboard, Film, LayoutDashboard, LayoutTemplate, Link2, ListChecks, LogOut,
-  PenSquare, Rocket, Settings, Shield, Users, Layers, Menu, X,
+  PenSquare, Rocket, Settings, Shield, Sparkles, Users, Layers, Menu, X,
 } from "lucide-react";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
       { href: "/composer", label: "Composer", icon: PenSquare },
       { href: "/calendar", label: "Calendar", icon: CalendarDays },
       { href: "/posts", label: "Posts", icon: ListChecks },
+      { href: "/ai-influencer", label: "AI Influencer", icon: Sparkles, admin: true },
     ],
   },
   {

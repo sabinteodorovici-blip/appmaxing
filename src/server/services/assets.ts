@@ -36,6 +36,25 @@ export async function importLogo(tmpPath: string, filename: string) {
   return (await getAsset(id))!;
 }
 
+const SOUND_EXT = new Set([".mp3", ".m4a", ".aac", ".wav", ".ogg"]);
+export type SoundKind = "sound" | "voice";
+
+/** sound = sunet de fundal, voice = doar vocea unui clip (fara fundal). */
+export async function importSound(tmpPath: string, filename: string, kind: SoundKind, name?: string) {
+  const ext = path.extname(filename).toLowerCase();
+  if (!SOUND_EXT.has(ext)) {
+    fs.rmSync(tmpPath, { force: true });
+    throw new Error("The sound must be an MP3, M4A, AAC, WAV or OGG file");
+  }
+  const id = newId("ast");
+  const rel = `assets/sounds/${id}${ext}`;
+  await storage.putFile(rel, tmpPath);
+  await getDb()
+    .insert(assets)
+    .values({ id, ownerId: await currentUid(), kind, name: (name?.trim() || path.basename(filename, ext)).slice(0, 120), path: rel });
+  return (await getAsset(id))!;
+}
+
 export async function listAssets(kind = "logo") {
   return getDb()
     .select()

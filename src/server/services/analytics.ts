@@ -315,6 +315,7 @@ export async function dashboard(opts: { days?: number; workspaceId?: string | nu
         title: t.title,
         pageName: p.name,
         platform: p.platform,
+        aiInfluencer: !!p.aiInfluencer,
         avatarUrl: p.avatarUrl,
         views: t.views,
         likes: t.likes,
@@ -338,13 +339,13 @@ export async function dashboard(opts: { days?: number; workspaceId?: string | nu
     .slice(0, 50)
     .map((t) => {
       const p = pageById.get(t.pageId)!;
-      return { id: t.id, title: t.title, pageName: p.name, platform: p.platform, avatarUrl: p.avatarUrl, at: t.scheduledAt!, thumbUrl: thumb(t) };
+      return { id: t.id, title: t.title, pageName: p.name, platform: p.platform, aiInfluencer: !!p.aiInfluencer, avatarUrl: p.avatarUrl, at: t.scheduledAt!, thumbUrl: thumb(t) };
     });
 
   const failed = targets
     .filter((t) => t.status === "failed" && (t.scheduledAt ?? 0) >= since)
     .slice(0, 20)
-    .map((t) => ({ id: t.id, postId: t.postId, title: t.title, pageName: pageById.get(t.pageId)!.name, error: t.error }));
+    .map((t) => ({ id: t.id, postId: t.postId, title: t.title, pageName: pageById.get(t.pageId)!.name, aiInfluencer: !!pageById.get(t.pageId)!.aiInfluencer, error: t.error }));
 
   return {
     days,

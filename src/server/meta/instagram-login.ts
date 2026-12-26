@@ -79,6 +79,7 @@ export async function connectInstagramWithCode(code: string, opts: { label?: str
   const ownerId = await currentUid();
   const total: SyncResult = { facebook: 0, instagram: 0, created: 0, linked: 0, lost: 0 };
   const names: string[] = [];
+  const pageIds: string[] = [];
   for (const ig of list) {
     const name = ig.username ? `@${ig.username}` : `Instagram ${ig.id}`;
     const [existing] = await db
@@ -96,7 +97,8 @@ export async function connectInstagramWithCode(code: string, opts: { label?: str
     await dropRemovedPage(ownerId, removedRef("instagram", ig.id));
     const r = await syncAccount(id, { workspaceId: opts.workspaceId ?? null });
     for (const k of Object.keys(total) as Array<keyof SyncResult>) total[k] += r[k];
+    pageIds.push(...r.pageIds);
     names.push(name);
   }
-  return { names, sync: total };
+  return { names, sync: { ...total, pageIds } };
 }

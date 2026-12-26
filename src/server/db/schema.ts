@@ -2,6 +2,7 @@ import { pgTable, text, integer, doublePrecision, bigint, boolean, jsonb, index,
 import type { TemplateSpec, EditOverrides, HookItem } from "@/lib/template-schema";
 import type { Word } from "@/lib/types";
 import type { VariantParams } from "@/lib/variant";
+import type { AiSettings, ClipKit } from "@/lib/ai-influencer";
 
 export type PageInsights = {
   reach?: number | null;
@@ -115,6 +116,8 @@ export const videos = pgTable(
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
     // Workspace-ul (brandul) in care e clipul; null = nealocat
     workspaceId: text("workspace_id").references(() => workspaces.id, { onDelete: "set null" }),
+    // AI Influencer: varianta curata, subtitrarile, informatiile noi si sunetul folosite la reluare
+    aiKit: jsonb("ai_kit").$type<ClipKit>(),
     createdAt: ms("created_at").notNull().$defaultFn(now),
   },
   (t) => [index("videos_sha_idx").on(t.sha256), index("videos_product_idx").on(t.productId), index("videos_workspace_idx").on(t.workspaceId)],
@@ -213,6 +216,9 @@ export const pages = pgTable("pages", {
   warmupFrom: ms("warmup_from"),
   // Pagina ascunsa: apare doar pentru admin, dupa deblocarea cu parola secundara (ADMIN_VAULT_PASSWORD)
   hidden: boolean("hidden").notNull().default(false),
+  // AI Influencer (doar admin): cont cu personaj AI. Are regulile lui de repostare (services/ai-influencer.ts), nu autopilotul de produse
+  aiInfluencer: boolean("ai_influencer").notNull().default(false),
+  aiSettings: jsonb("ai_settings").$type<AiSettings>(),
   // Shopify (optional): magazinul legat de Pagina, pentru vanzari
   shopifyDomain: text("shopify_domain"),
   shopifyTokenEnc: text("shopify_token_enc"),
@@ -448,4 +454,28 @@ export const postDescriptions = pgTable(
     createdAt: ms("created_at").notNull().$defaultFn(now),
   },
   (t) => [index("post_descriptions_ws_idx").on(t.workspaceId)],
+);
+
+/** AI Influencer: ce stim despre fiecare reel original de pe un cont marcat si reluarea lui (cel mult una). */
+export const aiReposts = pgTable(
+  "ai_reposts",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(), // reel-ul original, id-ul de la Meta
+    // Cea mai mare cifra citita in primele 7 zile (+ o zi de gratie) si momentul citirii
+    views7: integer("views_7"),
+    views7At: ms("views_7_at"),
+    // Clipul din biblioteca, legat de mana pentru reel-urile postate din afara AppMaxing
+    videoId: text("video_id").references(() => videos.id, { onDelete: "set null" }),
+    status: text("status").$type<"tracking" | "scheduled" | "dismissed">().notNull().default("tracking"),
+    approved: boolean("approved").notNull().default(false), // adminul a cerut reluarea desi regula nu o poate confirma
+    postId: text("post_id").references(() => posts.id, { onDelete: "set null" }),
+    error: text("error"),
+    // Raspunsul la propunerile care costa credite: cheie -> approved | declined. Nimic nu porneste de aici.
+    creditAnswers: jsonb("credit_answers").$type<Record<string, "approved" | "declined">>().notNull().default({}),
+    updatedAt: ms("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [uniqueIndex("ai_reposts_pk").on(t.pageId, t.externalId), index("ai_reposts_post_idx").on(t.postId)],
 );

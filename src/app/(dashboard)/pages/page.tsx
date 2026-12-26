@@ -10,6 +10,8 @@ import { me } from "@/server/services/users";
 import { listTemplates } from "@/server/services/templates";
 import { listWorkspaces } from "@/server/services/workspaces";
 import { listClients } from "@/server/services/clients";
+import { FreshAccounts } from "@/components/ai-influencer/mark";
+import { freshAccounts } from "@/server/services/ai-influencer";
 import { compact } from "@/lib/utils";
 
 export const metadata = { title: "Pages" };
@@ -42,6 +44,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       )}
+      <FreshAccounts accounts={await freshAccounts(sp.fresh)} />
       {sp.error && (
         <div className="mb-5 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {sp.error}

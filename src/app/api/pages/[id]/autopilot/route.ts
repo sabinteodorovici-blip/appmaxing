@@ -9,6 +9,7 @@ export async function POST(_: Request, { params }: Ctx) {
   return handle(async () => {
     const page = await getPage((await params).id);
     if (!page) return err("Page not found", 404);
+    if (page.aiInfluencer) return err("This is an AI Influencer account. It uses its own autopilot.", 400);
     if (!page.autopilot) return err("Turn on Autopilot for this page first", 400);
     if (!page.active) return err("Posting is paused for this page", 400);
     const [r] = await runAutopilot({ pageId: page.id });

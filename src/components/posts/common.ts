@@ -6,6 +6,7 @@ export type TargetRow = {
   };
   pageName: string;
   platform: string;
+  aiInfluencer?: boolean;
   timezone: string;
   renderStatus: string | null;
   renderThumbUrl: string | null;

@@ -64,6 +64,18 @@ describe("server MCP", async () => {
     }
   });
 
+  it("AI Influencer: marcheaza un cont, arata planul si nu porneste nimic", async () => {
+    const pages = await call<Array<{ id: string; name: string; aiInfluencer?: boolean }>>("list_pages");
+    const id = pages.find((p) => p.name === "Home Finds")!.id;
+    expect(pages.some((p) => p.aiInfluencer)).toBe(false);
+    const r = await call<{ aiInfluencer: boolean; settings: { autopilot: boolean; minViews: number; countFrom: number } }>("set_ai_influencer", { pageId: id, aiInfluencer: true, minViews: 2000, countFrom: "2026-12-26T00:00:00Z" });
+    expect(r).toMatchObject({ aiInfluencer: true, settings: { autopilot: false, minViews: 2000, countFrom: Date.UTC(2026, 11, 26) } });
+    expect((await call<Array<{ id: string; aiInfluencer?: boolean }>>("list_pages")).find((p) => p.id === id)!.aiInfluencer).toBe(true);
+    expect(await call("ai_influencer_plan", { pageId: id })).toMatchObject({ items: [], sounds: [], voices: [] });
+    await call("set_ai_influencer", { pageId: id, aiInfluencer: false });
+    expect((await call<Array<{ aiInfluencer?: boolean }>>("list_pages")).some((p) => p.aiInfluencer)).toBe(false);
+  });
+
   let productId = "";
   let videoId = "";
   let editId = "";

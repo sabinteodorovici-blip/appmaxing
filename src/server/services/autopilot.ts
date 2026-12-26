@@ -77,7 +77,7 @@ export async function runAutopilot(opts: { pageId?: string; now?: number; log?: 
   const list = await getDb()
     .select()
     .from(pages)
-    .where(and(eq(pages.autopilot, true), eq(pages.active, true), opts.pageId ? eq(pages.id, opts.pageId) : undefined));
+    .where(and(eq(pages.autopilot, true), eq(pages.active, true), eq(pages.aiInfluencer, false), opts.pageId ? eq(pages.id, opts.pageId) : undefined));
   const out: AutopilotPageResult[] = [];
   for (const page of list) {
     const res: AutopilotPageResult = { pageId: page.id, name: page.name, queued: 0, added: 0, clips: 0 };

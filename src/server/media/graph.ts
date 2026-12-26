@@ -1,6 +1,8 @@
 import type { TemplateSpec } from "@/lib/template-schema";
 import type { VariantParams } from "@/lib/variant";
 import { cropRect, OUT_H, OUT_W } from "@/lib/crop";
+import type { Segment } from "@/lib/ai-influencer";
+import { montageDuration } from "@/lib/ai-influencer";
 import { escapeFilterValue } from "./ffmpeg";
 
 export type EmojiOverlay = { path: string; x: number; y: number; size: number; startMs: number; endMs: number };
@@ -43,16 +45,24 @@ export function buildRenderArgs(args: {
   fontsDir: string;
   /** Emoji PNG puse peste video (pozitii in cadrul final 1080x1920, timpi in iesire). */
   emojiOverlays?: EmojiOverlay[];
+  /** Montaj nou: bucatile pastrate, in timpul de dupa trim si viteza, fiecare cu incadrarea ei. */
+  segments?: Segment[] | null;
+  /** Vocea vine din alt fisier decat imaginea (aceeasi durata). */
+  voicePath?: string | null;
+  /** Sunet nou de fundal, repetat pe toata durata, sub voce. */
+  soundPath?: string | null;
   output: string;
   encoder?: string;
 }): RenderPlan {
   const { src, spec, variant } = args;
-  const t = planTiming({
+  const timing = planTiming({
     durationMs: src.durationMs,
     editTrimStartMs: args.editTrimStartMs,
     editTrimEndMs: args.editTrimEndMs,
     variant,
   });
+  const segs = args.segments?.length ? args.segments : null;
+  const t = segs ? { ...timing, outDurationMs: montageDuration(segs) } : timing;
   const { speed } = t;
   const zoom = clamp(spec.crop.zoom * variant.zoom, 1, 4);
   const ox = clamp(spec.crop.offsetX + variant.offsetX, -1, 1);
@@ -75,8 +85,19 @@ export function buildRenderArgs(args: {
     inputs.push("-i", e.path);
     emojiIdx.push(nextInput++);
   }
+  let voiceIdx = 0;
+  if (args.voicePath) {
+    inputs.push("-ss", f(t.trimStartMs / 1000, 3), "-t", f((t.trimEndMs - t.trimStartMs) / 1000, 3), "-i", args.voicePath);
+    voiceIdx = nextInput++;
+  }
+  let soundIdx = -1;
+  if (args.soundPath) {
+    inputs.push("-stream_loop", "-1", "-t", f(t.outDurationMs / 1000, 3), "-i", args.soundPath);
+    soundIdx = nextInput++;
+  }
+  const hasVoice = src.hasAudio || !!args.voicePath;
   let silenceIdx = -1;
-  if (!src.hasAudio) {
+  if (!hasVoice) {
     inputs.push("-f", "lavfi", "-t", f(t.outDurationMs / 1000, 3), "-i", "anullsrc=r=48000:cl=stereo");
     silenceIdx = nextInput++;
   }
@@ -103,7 +124,21 @@ export function buildRenderArgs(args: {
   }
   if (variant.mirror) look.push("hflip");
   look.push(`fps=${fps}`);
-  chains.push(`[base]${look.join(",")}[looked]`);
+  let framed = "base";
+  if (segs) {
+    chains.push(`[base]fps=${fps},split=${segs.length}${segs.map((_, i) => `[sv${i}]`).join("")}`);
+    segs.forEach((s, i) => {
+      const w = Math.round(OUT_W / s.zoom / 2) * 2;
+      const h = Math.round(OUT_H / s.zoom / 2) * 2;
+      const x = Math.round(((OUT_W - w) / 2) * (1 + s.ox));
+      const y = Math.round(((OUT_H - h) / 2) * (1 + s.oy));
+      const punch = s.zoom > 1 ? `,crop=${w}:${h}:${x}:${y},scale=${OUT_W}:${OUT_H}:flags=lanczos` : "";
+      chains.push(`[sv${i}]trim=${f(s.startMs / 1000, 5)}:${f(s.endMs / 1000, 5)},setpts=PTS-STARTPTS${punch},setsar=1[cv${i}]`);
+    });
+    chains.push(`${segs.map((_, i) => `[cv${i}]`).join("")}concat=n=${segs.length}:v=1:a=0[cut]`);
+    framed = "cut";
+  }
+  chains.push(`[${framed}]${look.join(",")}[looked]`);
 
   let cur = "looked";
   if (logoIdx >= 0) {
@@ -131,12 +166,32 @@ export function buildRenderArgs(args: {
   chains.push(`[${cur}]format=yuv420p[vout]`);
 
   let audioMap: string;
-  if (src.hasAudio) {
+  if (hasVoice) {
     const a: string[] = ["asetpts=PTS-STARTPTS"];
     if (speed !== 1) a.push(`atempo=${f(speed)}`);
-    if (spec.export.loudnorm) a.push("loudnorm=I=-14:TP=-1.5:LRA=11");
+    let voice = `${voiceIdx}:a`;
+    if (segs) {
+      // Aceleasi taieturi ca la imagine, ca vocea sa ramana pe buze.
+      chains.push(`[${voice}]${a.splice(0).join(",")},asplit=${segs.length}${segs.map((_, i) => `[sa${i}]`).join("")}`);
+      segs.forEach((s, i) => chains.push(`[sa${i}]atrim=${f(s.startMs / 1000, 5)}:${f(s.endMs / 1000, 5)},asetpts=PTS-STARTPTS[ca${i}]`));
+      chains.push(`${segs.map((_, i) => `[ca${i}]`).join("")}concat=n=${segs.length}:v=0:a=1[acut]`);
+      voice = "acut";
+    }
+    if (spec.export.loudnorm || soundIdx >= 0) a.push("loudnorm=I=-14:TP=-1.5:LRA=11");
     a.push("aresample=48000");
-    chains.push(`[0:a]${a.join(",")}[aout]`);
+    // loudnorm poate lasa timpi inghesuiti dupa montaj sau mixaj, iar playerele ar pierde sunetul la derulare.
+    if (segs || soundIdx >= 0) a.push("asetpts=N/SR/TB");
+    chains.push(`[${voice}]${a.join(",")}[${soundIdx >= 0 ? "voice" : "aout"}]`);
+    if (soundIdx >= 0) {
+      // Fundalul sta mult sub voce si coboara si mai mult cat timp personajul vorbeste.
+      chains.push(`[voice]aformat=channel_layouts=stereo,asplit=2[v1][v2]`);
+      chains.push(`[${soundIdx}:a]loudnorm=I=-28:TP=-6:LRA=11,aresample=48000,asetpts=N/SR/TB,aformat=channel_layouts=stereo[bg]`);
+      chains.push(`[bg][v2]sidechaincompress=threshold=0.05:ratio=4:attack=30:release=500[duck]`);
+      chains.push(`[v1][duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.89:level=false,asetpts=N/SR/TB[aout]`);
+    }
+    audioMap = "[aout]";
+  } else if (soundIdx >= 0) {
+    chains.push(`[${soundIdx}:a]loudnorm=I=-20:TP=-3:LRA=11,aresample=48000,asetpts=N/SR/TB[aout]`);
     audioMap = "[aout]";
   } else {
     audioMap = `${silenceIdx}:a`;

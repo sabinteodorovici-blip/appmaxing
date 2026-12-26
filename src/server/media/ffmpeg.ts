@@ -35,3 +35,26 @@ export function escapeFilterValue(v: string) {
   const lvl1 = v.replace(/[\\':]/g, (c) => `\\${c}`);
   return lvl1.replace(/[\\'\[\],;]/g, (c) => `\\${c}`);
 }
+
+/** Pauzele din sunet, in ms de la inceputul bucatii citite. */
+export async function detectSilences(file: string, opts: { startMs: number; durationMs: number; minMs?: number; signal?: AbortSignal }) {
+  const out: Array<{ startMs: number; endMs: number }> = [];
+  let start: number | null = null;
+  await run(
+    config.ffmpeg,
+    ["-hide_banner", "-nostdin", "-nostats", "-ss", String(opts.startMs / 1000), "-t", String(opts.durationMs / 1000), "-i", file, "-vn", "-af", `silencedetect=noise=-38dB:d=${(opts.minMs ?? 900) / 1000}`, "-f", "null", "-"],
+    {
+      signal: opts.signal,
+      onStderrLine: (l) => {
+        const s = /silence_start: (-?[\d.]+)/.exec(l);
+        const e = /silence_end: ([\d.]+)/.exec(l);
+        if (s) start = Math.max(0, Number(s[1]) * 1000);
+        if (e && start != null) {
+          out.push({ startMs: start, endMs: Number(e[1]) * 1000 });
+          start = null;
+        }
+      },
+    },
+  );
+  return out;
+}
