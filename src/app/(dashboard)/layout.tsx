@@ -5,7 +5,7 @@ import { ConnectAccountButton } from "@/components/connect/connect-account";
 import { ToastProvider } from "@/components/ui/toast";
 import { me } from "@/server/services/users";
 import { listWorkspaces } from "@/server/services/workspaces";
-import { metaConfigured } from "@/server/config";
+import { instagramLoginConfigured, metaConfigured } from "@/server/config";
 import { VaultButton } from "@/components/layout/vault-button";
 import { vaultConfigured, vaultUnlocked } from "@/server/vault";
 
@@ -15,7 +15,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = await me();
   if (!user) redirect("/login");
   const workspaces = await listWorkspaces();
-  const metaReady = metaConfigured() && (process.env.APPMAXING_SECRET?.length ?? 0) >= 16;
+  const secretSet = (process.env.APPMAXING_SECRET?.length ?? 0) >= 16;
+  const metaReady = metaConfigured() && secretSet;
   return (
     <ToastProvider>
       <div className="flex min-h-screen">
@@ -26,7 +27,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <div className="flex min-w-0 items-center justify-end gap-2 md:gap-4">
             <JobsIndicator />
             {user.role === "admin" && <VaultButton unlocked={await vaultUnlocked()} configured={vaultConfigured()} />}
-            <ConnectAccountButton workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color }))} metaReady={metaReady} />
+            <ConnectAccountButton workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, color: w.color }))} metaReady={metaReady} igReady={instagramLoginConfigured() && secretSet} />
             </div>
           </header>
           <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 md:px-6 md:py-8">{children}</main>

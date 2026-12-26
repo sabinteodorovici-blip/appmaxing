@@ -27,7 +27,7 @@ export function openConnect(workspaceId?: string) {
   window.dispatchEvent(new CustomEvent("am:connect", { detail: { workspaceId } }));
 }
 
-export function ConnectAccountButton({ workspaces, metaReady }: { workspaces: Ws[]; metaReady: boolean }) {
+export function ConnectAccountButton({ workspaces, metaReady, igReady }: { workspaces: Ws[]; metaReady: boolean; igReady: boolean }) {
   const [open, setOpen] = useState(false);
   const [initialWs, setInitialWs] = useState<string | undefined>();
   useEffect(() => {
@@ -43,17 +43,19 @@ export function ConnectAccountButton({ workspaces, metaReady }: { workspaces: Ws
       <Button size="sm" variant="primary" onClick={() => { setInitialWs(undefined); setOpen(true); }}>
         <Plug className="h-4 w-4" /> <span className="max-sm:hidden">Connect account</span><span className="sm:hidden">Connect</span>
       </Button>
-      {open && createPortal(<ConnectDialog workspaces={workspaces} metaReady={metaReady} initialWorkspace={initialWs} onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<ConnectDialog workspaces={workspaces} metaReady={metaReady} igReady={igReady} initialWorkspace={initialWs} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
 
-function ConnectDialog({ workspaces, metaReady, initialWorkspace, onClose }: { workspaces: Ws[]; metaReady: boolean; initialWorkspace?: string; onClose: () => void }) {
+function ConnectDialog({ workspaces, metaReady, igReady, initialWorkspace, onClose }: { workspaces: Ws[]; metaReady: boolean; igReady: boolean; initialWorkspace?: string; onClose: () => void }) {
   const [step, setStep] = useState(initialWorkspace ? 1 : 0);
   const [wsId, setWsId] = useState<string | null>(initialWorkspace ?? workspaces[0]?.id ?? null);
   const [newWs, setNewWs] = useState("");
   const [creating, setCreating] = useState(workspaces.length === 0);
   const [platform, setPlatform] = useState<Platform>("facebook");
+  // Instagram: login direct (fara Pagina) sau prin Facebook, pentru conturile legate de o Pagina.
+  const [igVia, setIgVia] = useState<"instagram" | "facebook">("instagram");
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,9 +84,12 @@ function ConnectDialog({ workspaces, metaReady, initialWorkspace, onClose }: { w
     setStep((s) => s + 1);
   };
 
+  const direct = platform === "instagram" && igVia === "instagram";
+  const ready = direct ? igReady : metaReady;
   const connectUrl = () => {
     const q = new URLSearchParams({ back: "/pages" });
     if (wsId && !creating) q.set("workspace", wsId);
+    if (direct) q.set("provider", "instagram");
     if (label.trim()) q.set("label", label.trim());
     return `/api/meta/login?${q}`;
   };
@@ -149,7 +154,7 @@ function ConnectDialog({ workspaces, metaReady, initialWorkspace, onClose }: { w
           {step === 1 && (
             <div>
               <h3 className="font-medium">Which platform?</h3>
-              <p className="mt-0.5 text-sm text-muted">Facebook Pages and Instagram connect with one Facebook login.</p>
+              <p className="mt-0.5 text-sm text-muted">Instagram can connect on its own, without a Facebook Page.</p>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {PLATFORMS.map((p) => {
                   const Icon = p.icon;
@@ -179,22 +184,33 @@ function ConnectDialog({ workspaces, metaReady, initialWorkspace, onClose }: { w
                   <p className="text-sm text-muted">{wsName ? <>Pages go to <span className="text-fg">{wsName}</span>.</> : "Pages won't be in a workspace yet."}</p>
                 </div>
               </div>
+              {platform === "instagram" && (
+                <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                  {([["instagram", "Instagram login", "No Facebook Page needed"], ["facebook", "Facebook login", "For accounts linked to a Page"]] as const).map(([id, title, text]) => (
+                    <button key={id} onClick={() => setIgVia(id)} aria-pressed={igVia === id}
+                      className={cn("rounded-xl border p-3 text-left text-sm transition", igVia === id ? "border-volt/60 bg-volt/5" : "border-border hover:border-border-strong")}>
+                      <span className="flex items-center justify-between font-medium">{title}{igVia === id && <Check className="h-4 w-4 text-volt" />}</span>
+                      <span className="mt-0.5 block text-[13px] text-muted">{text}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <ol className="mt-5 space-y-3 text-sm text-muted">
                 <li className="flex gap-3"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-card-hover text-[11px] text-fg">1</span>
-                  You log in with Facebook and pick the Pages {platform === "instagram" ? "linked to your Instagram accounts" : "you want to post to"}. No password is stored.</li>
+                  {direct ? "You log in with Instagram on Meta's page and allow access." : <>You log in with Facebook and pick the Pages {platform === "instagram" ? "linked to your Instagram accounts" : "you want to post to"}.</>} No password is stored.</li>
                 {platform === "instagram" && (
                   <li className="flex gap-3"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-card-hover text-[11px] text-fg">2</span>
-                    The Instagram account must be a Business or Creator account linked to a Facebook Page.</li>
+                    {direct ? "It must be a Business or Creator account that accepted the app's Instagram Tester invite." : "The Instagram account must be a Business or Creator account linked to a Facebook Page."}</li>
                 )}
                 <li className="flex gap-3"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-card-hover text-[11px] text-fg">{platform === "instagram" ? 3 : 2}</span>
-                  Every Page and Instagram account you allow shows up in Pages, ready to schedule.</li>
+                  {direct ? "The account" : "Every Page and Instagram account you allow"} shows up in Pages, ready to schedule.</li>
               </ol>
               <Field label="Label (optional)" hint="e.g. Client A" className="mt-5">
-                <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Whose Facebook is this?" />
+                <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={direct ? "Whose Instagram is this?" : "Whose Facebook is this?"} />
               </Field>
-              {!metaReady && (
+              {!ready && (
                 <p className="mt-4 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2 text-sm text-warn">
-                  Facebook login isn&apos;t configured on this server yet (Meta app keys missing).
+                  {direct ? "Instagram" : "Facebook"} login isn&apos;t configured on this server yet (Meta app keys missing).
                 </p>
               )}
             </div>
@@ -202,7 +218,7 @@ function ConnectDialog({ workspaces, metaReady, initialWorkspace, onClose }: { w
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border px-6 py-4">
+        <div className="flex flex-wrap-reverse items-center justify-between gap-3 border-t border-border px-6 py-4 max-sm:px-4">
           <Link href="/pages?add=1" onClick={onClose} className="text-sm text-muted hover:text-fg">Add a Page manually</Link>
           <div className="flex gap-2">
             {step > 0 && <Button variant="secondary" onClick={() => setStep((s) => s - 1)}><ArrowLeft className="h-4 w-4" /> Back</Button>}
@@ -211,9 +227,9 @@ function ConnectDialog({ workspaces, metaReady, initialWorkspace, onClose }: { w
                 Continue <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
-              <a href={metaReady ? connectUrl() : undefined} aria-disabled={!metaReady}
-                className={buttonClass({ variant: "primary" }, !metaReady ? "pointer-events-none opacity-50" : "")}>
-                <FacebookIcon className="h-4 w-4" /> Continue with Facebook
+              <a href={ready ? connectUrl() : undefined} aria-disabled={!ready}
+                className={buttonClass({ variant: "primary" }, !ready ? "pointer-events-none opacity-50" : "")}>
+                {direct ? <><InstagramIcon className="h-4 w-4" /> Continue with Instagram</> : <><FacebookIcon className="h-4 w-4" /> Continue with Facebook</>}
               </a>
             )}
           </div>

@@ -46,13 +46,18 @@ export const config = {
   appUrl: (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
 };
 
+/** Configuratia "Instagram API (Unified Login)" din aplicatia Meta AppMaxing. ID public, nu e secret. */
+const IG_LOGIN_CONFIGS: Record<string, string> = { "40818389034473301": "978237248560837" };
+
 /** Setari Meta (Facebook + Instagram). Citite la fiecare apel ca sa mearga si in teste. */
 export function metaConfig() {
   const version = process.env.META_GRAPH_VERSION ?? "v26.0";
+  const appId = process.env.META_APP_ID ?? "";
   return {
-    appId: process.env.META_APP_ID ?? "",
+    appId,
     appSecret: process.env.META_APP_SECRET ?? "",
     loginConfigId: process.env.META_LOGIN_CONFIG_ID ?? "",
+    igLoginConfigId: process.env.META_IG_LOGIN_CONFIG_ID || IG_LOGIN_CONFIGS[appId] || "",
     version,
     graphUrl: (process.env.META_GRAPH_URL ?? "https://graph.facebook.com").replace(/\/$/, ""),
     ruploadUrl: (process.env.META_RUPLOAD_URL ?? "https://rupload.facebook.com").replace(/\/$/, ""),
@@ -66,6 +71,11 @@ export function metaConfig() {
 export function metaConfigured() {
   const c = metaConfig();
   return Boolean(c.appId && c.appSecret);
+}
+
+/** Butonul "Continue with Instagram" cere si configuratia Unified Login. */
+export function instagramLoginConfigured() {
+  return metaConfigured() && Boolean(metaConfig().igLoginConfigId);
 }
 
 export const storageDirs = {

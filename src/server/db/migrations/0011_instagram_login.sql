@@ -1,0 +1,1 @@
+ALTER TABLE "meta_accounts" ADD COLUMN "provider" text DEFAULT 'facebook' NOT NULL;

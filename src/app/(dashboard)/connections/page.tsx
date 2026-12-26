@@ -3,7 +3,7 @@ import { Connections } from "@/components/meta/connections";
 import { listAccounts, META_SCOPES } from "@/server/meta/accounts";
 import { listPages, publicPage } from "@/server/services/pages";
 import { listRenders } from "@/server/services/renders";
-import { metaConfig, metaConfigured } from "@/server/config";
+import { instagramLoginConfigured, metaConfig, metaConfigured } from "@/server/config";
 
 export const metadata = { title: "Connections" };
 
@@ -22,7 +22,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       />
       <Connections
         flash={{ ok: sp.ok ?? null, error: sp.error ?? null, fb: sp.fb ?? null, ig: sp.ig ?? null, created: sp.created ?? null, linked: sp.linked ?? null }}
-        setup={{ configured: metaConfigured() && (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, secretSet: (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, appId: c.appId || null, redirectUri: c.redirectUri, version: c.version, scopes: META_SCOPES }}
+        setup={{ igConfigured: instagramLoginConfigured() && (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, configured: metaConfigured() && (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, secretSet: (process.env.APPMAXING_SECRET?.length ?? 0) >= 16, appId: c.appId || null, redirectUri: c.redirectUri, version: c.version, scopes: META_SCOPES }}
         accounts={await listAccounts()}
         pages={pages}
         renders={renders}

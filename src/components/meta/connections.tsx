@@ -6,12 +6,13 @@ import { Card, CardHeader, EmptyState } from "@/components/ui/card";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Badge, PlatformBadge } from "@/components/ui/badge";
 import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
+import { InstagramIcon } from "@/components/brand/platform-icons";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
 import { timeAgo } from "@/lib/utils";
 
 type Account = {
-  id: string; name: string; label: string | null; fbUserId: string; status: string; lastError: string | null;
+  id: string; provider: "facebook" | "instagram"; name: string; label: string | null; fbUserId: string; status: string; lastError: string | null;
   tokenExpiresAt: number | null; lastSyncAt: number | null; scopes: string[]; missingScopes: string[];
   facebookPages: number; instagramAccounts: number; expiresSoon: boolean;
 };
@@ -19,7 +20,7 @@ type Page = {
   id: string; name: string; platform: string; handle: string | null; active: boolean; externalId: string | null;
   metaAccountId: string | null; avatarUrl: string | null; tokenStatus: string; connected: boolean; linkedPageId: string | null;
 };
-type Setup = { configured: boolean; secretSet: boolean; appId: string | null; redirectUri: string; version: string; scopes: string[] };
+type Setup = { configured: boolean; igConfigured: boolean; secretSet: boolean; appId: string | null; redirectUri: string; version: string; scopes: string[] };
 type Flash = { ok: string | null; error: string | null; fb: string | null; ig: string | null; created: string | null; linked: string | null };
 
 const TOKEN_LABEL: Record<string, [Parameters<typeof Badge>[0]["tone"], string]> = {
@@ -35,8 +36,9 @@ export function TokenBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{label}</Badge>;
 }
 
-function loginHref(label?: string) {
-  return `/api/meta/login${label ? `?label=${encodeURIComponent(label)}` : ""}`;
+function loginHref(label?: string, provider: "facebook" | "instagram" = "facebook") {
+  const q = new URLSearchParams({ provider, ...(label ? { label } : {}) });
+  return `/api/meta/login?${q}`;
 }
 
 export function Connections({ flash, setup, accounts, pages, renders }: {
@@ -86,8 +88,8 @@ export function Connections({ flash, setup, accounts, pages, renders }: {
 
       <Card>
         <CardHeader
-          title="Connect a Facebook account"
-          subtitle="Log in with Facebook and tick all your Pages (and linked Instagram accounts). While the Meta app is in Development mode, other people must be added as Testers first."
+          title="Connect a Facebook or Instagram account"
+          subtitle="Facebook brings in your Pages and the Instagram accounts linked to them. Instagram connects one Business or Creator account on its own, without a Page. Accounts must have a role on the Meta app first (Tester or Instagram Tester)."
         />
         <div className="flex flex-wrap items-end gap-3 p-5">
           <Field label="Label (optional)" hint="e.g. Me, Client A" className="w-64">
@@ -96,6 +98,10 @@ export function Connections({ flash, setup, accounts, pages, renders }: {
           <a href={setup.configured ? loginHref(label.trim()) : undefined} aria-disabled={!setup.configured}
             className={buttonClass({ variant: "primary" }, setup.configured ? "" : "pointer-events-none opacity-40")}>
             <Link2 className="h-4 w-4" /> Continue with Facebook
+          </a>
+          <a href={setup.igConfigured ? loginHref(label.trim(), "instagram") : undefined} aria-disabled={!setup.igConfigured}
+            className={buttonClass({ variant: "secondary" }, setup.igConfigured ? "" : "pointer-events-none opacity-40")}>
+            <InstagramIcon className="h-4 w-4" /> Continue with Instagram
           </a>
           <Button variant="ghost" size="sm" onClick={() => setManual({ ...manual, open: !manual.open })}>
             <KeyRound className="h-3.5 w-3.5" /> I already have a token
@@ -188,11 +194,11 @@ function AccountCard({ a, busy, run, toast }: {
             {a.label && <Badge tone="violet">{a.label}</Badge>}
           </div>
           <div className="mt-1 text-xs text-subtle">
-            {a.facebookPages} FB Pages · {a.instagramAccounts} IG · synced {a.lastSyncAt ? timeAgo(a.lastSyncAt) : "never"}
+            {a.provider === "instagram" ? "Instagram login, no Facebook Page" : `${a.facebookPages} FB Pages · ${a.instagramAccounts} IG`} · synced {a.lastSyncAt ? timeAgo(a.lastSyncAt) : "never"}
           </div>
           <div className={`mt-0.5 text-xs ${expiresSoon ? "text-warn" : "text-subtle"}`}>
             {a.tokenExpiresAt
-              ? `Account token valid until ${new Date(a.tokenExpiresAt).toLocaleDateString("en-GB")} (Page tokens don't expire)`
+              ? `Account token valid until ${new Date(a.tokenExpiresAt).toLocaleDateString("en-GB")}${a.provider === "instagram" ? "" : " (Page tokens don't expire)"}`
               : "Token never expires"}
           </div>
           {a.lastError && <div className="mt-1 text-xs text-danger">{a.lastError}</div>}
@@ -218,7 +224,7 @@ function AccountCard({ a, busy, run, toast }: {
           })}>
           <ShieldCheck className="h-3.5 w-3.5" /> Check
         </Button>
-        <a href={loginHref(a.label ?? undefined)} className={buttonClass({ variant: "ghost", size: "sm" })}><Link2 className="h-3.5 w-3.5" /> Reconnect</a>
+        <a href={loginHref(a.label ?? undefined, a.provider)} className={buttonClass({ variant: "ghost", size: "sm" })}><Link2 className="h-3.5 w-3.5" /> Reconnect</a>
         <Button size="icon" variant="ghost" title="Disconnect account (Pages stay, without a token)"
           onClick={() => confirm(`Disconnect ${a.name}? The Pages stay in AppMaxing, but you can no longer publish to them.`) && run(`del-${a.id}`, async () => { await api(`/api/meta/accounts/${a.id}`, { method: "DELETE" }); })}>
           <Trash2 className="h-3.5 w-3.5" />

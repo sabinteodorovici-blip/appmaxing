@@ -13,6 +13,7 @@ process.env.META_APP_ID = "app123";
 process.env.META_APP_SECRET = "secret456";
 process.env.META_GRAPH_VERSION = "v26.0";
 process.env.META_POLL_MS = "5";
+process.env.META_IG_LOGIN_CONFIG_ID = "igconf";
 process.env.APP_URL = "http://localhost:3000";
 process.env.APPMAXING_SECRET = "test-secret-0123456789abcdef";
 
@@ -28,6 +29,8 @@ const PAGES = [
   { id: "P3", name: "Read Only Page", access_token: "page-token-3", tasks: ["ANALYZE"] },
 ];
 let visiblePages = PAGES;
+let igAssigned: Array<{ id: string; username: string }> = [];
+const igScopes = ["instagram_basic", "instagram_content_publish", "instagram_manage_comments", "instagram_manage_insights", "instagram_manage_messages"];
 
 function send(res: http.ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -48,16 +51,30 @@ const server = http.createServer((req, res) => {
     const q = u.searchParams;
 
     if (auth === "bad-token") return send(res, 400, { error: { message: "Error validating access token: Session has expired", code: 190, error_subcode: 463 } });
+    // Login direct cu Instagram: token de sistem, fara Pagini
+    if (auth === "ig-direct") {
+      if (p === "me/assigned_instagram_accounts") return send(res, 200, { data: igAssigned });
+      if (p === "IG9") return send(res, 200, { id: "IG9", username: "dede.kitchen", name: "Dede", profile_picture_url: "https://x/ig9.jpg" });
+      if (p === "IG9/content_publishing_limit") return send(res, 200, { data: [{ quota_usage: 0, config: { quota_total: 100 } }] });
+      if (p === "IG9/media") return send(res, 200, { id: "CONT9" });
+      if (u.pathname === "/ig-api-upload/v26.0/CONT9") return send(res, 200, { success: true });
+      if (p === "CONT9") return send(res, 200, { id: "CONT9", status_code: "FINISHED" });
+      if (p === "IG9/media_publish") return send(res, 200, { id: "MEDIA9" });
+      if (p === "MEDIA9") return send(res, 200, { permalink: "https://www.instagram.com/reel/ig9/" });
+      return send(res, 400, { error: { message: `Unsupported ${p}`, code: 100 } });
+    }
     if (auth === "limited-token") return send(res, 400, { error: { message: "Application request limit reached", code: 4 } });
 
     // OAuth
     if (p === "oauth/access_token") {
+      if (q.get("code") === "igcode") return send(res, 200, { access_token: "ig-direct", token_type: "bearer" });
       if (q.get("code")) {
         if (q.get("redirect_uri") !== "http://localhost:3000/api/meta/callback") return send(res, 400, { error: { message: "redirect_uri mismatch", code: 100 } });
         return send(res, 200, { access_token: "short-user-token", token_type: "bearer" });
       }
       if (q.get("grant_type") === "fb_exchange_token") return send(res, 200, { access_token: `long-${q.get("fb_exchange_token")}`, expires_in: 5184000 });
     }
+    if (p === "debug_token" && q.get("input_token") === "ig-direct") return send(res, 200, { data: { is_valid: true, expires_at: 0, scopes: igScopes } });
     if (p === "debug_token") return send(res, 200, { data: { is_valid: true, expires_at: Math.floor(Date.now() / 1000) + 86400 * 50, scopes: ["pages_show_list"] } });
     if (p === "me" && req.method === "GET") return send(res, 200, { id: "U1", name: "Sabin T" });
     if (p === "me/permissions") return send(res, 200, { data: [{ permission: "pages_show_list", status: "granted" }, { permission: "pages_manage_posts", status: "granted" }, { permission: "instagram_content_publish", status: "declined" }] });
@@ -393,6 +410,73 @@ describe("Meta: conectare si publicare", async () => {
     // fisier lipsa
     const e5 = await publishToMeta((await req((await byExt("facebook", "P1")).id, { videoFile: path.join(tmp, "nu-exista.mp4") }))).catch((e) => e);
     expect(e5.message).toMatch(/not found/);
+  });
+
+  describe("login direct cu Instagram, fara Pagina Facebook", async () => {
+    const { NextRequest } = await import("next/server");
+    const cb = async () => {
+      const { GET } = await import("@/app/api/meta/callback/route");
+      const res = await GET(new NextRequest("http://localhost:3000/api/meta/callback?code=igcode&state=s", { headers: { cookie: "meta_oauth_state=s; meta_oauth_provider=instagram; meta_oauth_back=%2Fpages" } }));
+      return new URL(res.headers.get("location")!);
+    };
+
+    it("trimite la adresa generata de Meta pentru Unified Login; Facebook ramane neschimbat", async () => {
+      const { GET } = await import("@/app/api/meta/login/route");
+      const res = await GET(new Request("http://localhost:3000/api/meta/login?provider=instagram&back=/pages"));
+      const u = new URL(res.headers.get("location")!);
+      expect(u.origin + u.pathname).toBe("https://www.facebook.com/dialog/oauth");
+      expect(Object.fromEntries(u.searchParams)).toMatchObject({ client_id: "app123", config_id: "igconf", response_type: "code", override_default_response_type: "true", redirect_uri: "http://localhost:3000/api/meta/callback" });
+      expect(res.headers.get("set-cookie")).toContain("meta_oauth_provider=instagram");
+      const fb = await GET(new Request("http://localhost:3000/api/meta/login"));
+      expect(new URL(fb.headers.get("location")!).pathname).toBe("/v26.0/dialog/oauth");
+      expect(fb.headers.get("set-cookie")).toContain("meta_oauth_provider=facebook");
+    });
+
+    it("explica ce lipseste cand nu e permis niciun cont", async () => {
+      const loc = await cb();
+      expect(loc.pathname).toBe("/pages");
+      expect(loc.searchParams.get("error")).toMatch(/Instagram Tester/);
+    });
+
+    it("conecteaza contul, publica Reel cu eticheta AI si nu il dubleaza la reconectare", async () => {
+      igAssigned = [{ id: "IG9", username: "dede.kitchen" }];
+      const loc = await cb();
+      expect(loc.searchParams.get("ok")).toBe("@dede.kitchen");
+      expect(loc.searchParams.get("ig")).toBe("1");
+      const p = await byExt("instagram", "IG9");
+      expect(p).toMatchObject({ name: "@dede.kitchen", tokenStatus: "ok", linkedPageId: null });
+      expect(p.accessTokenEnc).not.toContain("ig-direct");
+      const acc = (await accounts.listAccounts()).find((a) => a.provider === "instagram")!;
+      expect(acc).toMatchObject({ name: "@dede.kitchen", tokenExpiresAt: null, missingScopes: [], instagramAccounts: 1 });
+
+      const r = await publishToMeta(await req(p.id, { firstComment: null }));
+      expect(r).toEqual({ externalId: "MEDIA9", url: "https://www.instagram.com/reel/ig9/" });
+      const create = calls.find((c) => c.path === "/v26.0/IG9/media")!;
+      expect(create.form.get("is_ai_generated")).toBe("true");
+      expect(create.headers.authorization).toBe("OAuth ig-direct");
+
+      await cb();
+      expect((await accounts.listAccounts()).filter((a) => a.provider === "instagram")).toHaveLength(1);
+      expect((await listPages()).filter((x) => x.externalId === "IG9")).toHaveLength(1);
+      expect((await accounts.checkAccount(acc.id)).ok).toBe(true);
+    });
+
+    it("alt utilizator nu vede contul", async () => {
+      const { runAs } = await import("@/server/scope");
+      expect(await runAs("u_altul", () => accounts.listAccounts())).toHaveLength(0);
+    });
+
+    it("un cont eliminat revine doar la conectare explicita, iar deconectarea ii sterge token-ul", async () => {
+      const { deletePages } = await import("@/server/services/pages");
+      const acc = (await accounts.listAccounts()).find((a) => a.provider === "instagram")!;
+      await deletePages([(await byExt("instagram", "IG9")).id]);
+      await accounts.syncAccount(acc.id);
+      expect(await byExt("instagram", "IG9")).toBeUndefined();
+      await cb();
+      expect((await byExt("instagram", "IG9")).tokenStatus).toBe("ok");
+      await accounts.deleteAccount(acc.id);
+      expect((await byExt("instagram", "IG9")).accessTokenEnc).toBeNull();
+    });
   });
 
   it("deconectarea pastreaza Paginile, fara token", async () => {

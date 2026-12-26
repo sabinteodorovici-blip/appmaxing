@@ -107,6 +107,7 @@ storage/  models/   create la rulare, nu intra in git
 | `APP_URL` | `http://localhost:3000` | adresa aplicatiei; din ea se face redirect-ul OAuth Meta si linkurile din raspunsurile MCP |
 | `META_APP_ID`, `META_APP_SECRET` | gol | cheile app-ului Meta (vezi mai sus) |
 | `META_LOGIN_CONFIG_ID` | gol | optional, Configuration ID din Facebook Login for Business |
+| `META_IG_LOGIN_CONFIG_ID` | gol | Configuration ID pentru login direct cu Instagram (Unified Login); pentru aplicatia AppMaxing e deja in cod |
 | `META_GRAPH_VERSION` | `v26.0` | versiunea Graph API |
 | `APPMAXING_SECRET` | generat de setup | cheia de criptare a token-urilor Meta; nu o schimba dupa conectare |
 
@@ -141,6 +142,17 @@ nevoie de server public ca sa publici.
 6. **Familia ca testeri.** App roles > Roles > **Add People** > rol **Tester**, pentru fiecare membru.
    Ei accepta invitatia din contul lor (developers.facebook.com/requests). Cat timp app-ul e in modul
    **Development**, doar tu si testerii va puteti conecta, si nu ai nevoie de App Review.
+
+### Instagram fara Pagina Facebook
+
+Un cont Instagram Business sau Creator se poate conecta singur: **Connect account > Instagram > Instagram login**.
+Foloseste "Instagram API with Unified Login" (vechiul Instagram Login nu mai e disponibil aplicatiilor noi). O data per cont:
+
+1. In aplicatia Meta: App roles > Roles > Add People > **Instagram Tester** > username-ul contului.
+2. Din contul Instagram (pe web): Settings > Website permissions > Apps and websites > **Tester invites** > Accept.
+3. In AppMaxing: **Continue with Instagram**. Token-ul nu expira.
+
+Aplicatia Meta trebuie sa fie **Published**: ce se posteaza cat e in Development se vede doar de cei cu rol.
 
 ### Conectarea
 
