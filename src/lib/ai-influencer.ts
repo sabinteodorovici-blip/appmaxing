@@ -237,13 +237,15 @@ export function planVariation(a: { video: ClipInfo; clean: ClipInfo | null; kit:
   let useClean = false;
   let mirror = false;
   let why: string;
+  /** Ce trebuie completat ca oglindirea sa fie posibila. Pana atunci reluarea asteapta. */
+  let missing: string | null = null;
   if (!settings.mirror) why = "Turned off for this account.";
   else if (kit.text === "clean") [mirror, why] = [true, "No text in the picture, so it can be flipped."];
-  else if (kit.text === "unknown" && !kit.cleanVideoId) why = "Not mirrored: say first if this clip has text burned into the picture. Flipping would turn it backwards.";
-  else if (!kit.cleanVideoId || !clean) why = "Not mirrored: the text is burned into the picture and there is no clean version.";
-  else if (clean.status !== "ready") why = "Not mirrored: the clean version is still importing.";
-  else if (Math.abs((clean.durationMs ?? 0) - (video.durationMs ?? 0)) > 500) why = "Not mirrored: the clean version has a different length, so voice and subtitles would not match.";
-  else if (kit.subtitles == null) why = "Not mirrored: add the subtitles to put back over the clean version.";
+  else if (kit.text === "unknown" && !kit.cleanVideoId) [missing, why] = ["say if the clip has text burned into the picture", "Not mirrored: say first if this clip has text burned into the picture. Flipping would turn it backwards."];
+  else if (!kit.cleanVideoId || !clean) [missing, why] = [kit.subtitles == null ? "the same clip without the text, and its subtitles" : "the same clip without the text", "Not mirrored: the text is burned into the picture and there is no clean version."];
+  else if (clean.status !== "ready") [missing, why] = ["the clean version, which is not ready in Content yet", "Not mirrored: the clean version is not ready in Content yet."];
+  else if (Math.abs((clean.durationMs ?? 0) - (video.durationMs ?? 0)) > 500) [missing, why] = ["a clean version of the same length", "Not mirrored: the clean version has a different length, so voice and subtitles would not match."];
+  else if (kit.subtitles == null) [missing, why] = ["the subtitles to put back over the clean version", "Not mirrored: add the subtitles to put back over the clean version."];
   else [mirror, useClean, why] = [true, true, kit.subtitles.length ? "Flips the clean version, then puts the subtitles back." : "Flips the clean version. No subtitles needed."];
   steps.push({ key: "mirror", on: mirror, note: why });
 
@@ -272,7 +274,7 @@ export function planVariation(a: { video: ClipInfo; clean: ClipInfo | null; kit:
     soundAssetId: sound,
     subtitles: useClean ? kit.subtitles : null,
   };
-  return { steps, mirror, useClean, info, recipe };
+  return { steps, mirror, missing, useClean, info, recipe };
 }
 
 /** Idei care costa credite. Doar text: codul nu porneste nicio generare. */

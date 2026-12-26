@@ -178,7 +178,7 @@ type Posting = {
   live: boolean;
 };
 
-export type AiState = "waiting" | "missed" | "unverified" | "ready" | "blocked" | "repeated" | "scheduled" | "posted" | "failed" | "dismissed";
+export type AiState = "waiting" | "missed" | "unverified" | "ready" | "held" | "blocked" | "repeated" | "scheduled" | "posted" | "failed" | "dismissed";
 
 export type AiItem = {
   externalId: string;
@@ -192,6 +192,8 @@ export type AiItem = {
   approved: boolean;
   state: AiState;
   note: string;
+  /** Ce mai trebuie completat inainte de reluare; null = nimic. Apare si inainte de ziua 7. */
+  missing: string | null;
   video: { id: string; title: string } | null;
   kit: ClipKit | null;
   steps: Step[];
@@ -261,6 +263,7 @@ async function loadPlan(page: Page, now: number): Promise<Internal[]> {
     const dueAt = p.at + REPOST_AFTER_DAYS * DAY_MS;
     const rt = row?.postId ? targets.find((t) => t.postId === row.postId) : undefined;
 
+    const missing = !video ? "its clip in Content" : variation!.missing;
     let state: AiState;
     let note: string;
     if (row?.status === "dismissed") [state, note] = ["dismissed", "Skipped by you."];
@@ -277,12 +280,13 @@ async function loadPlan(page: Page, now: number): Promise<Internal[]> {
     else if (!video) [state, note] = ["blocked", "Posted outside AppMaxing. Pick its clip from Content so a new version can be made."];
     else if (video.status !== "ready") [state, note] = ["blocked", "The clip is not ready in Content."];
     else if (!variation!.steps.some((x) => x.on)) [state, note] = ["blocked", "No free variation is possible, so it would be the same video again."];
+    else if (missing) [state, note] = ["held", `On hold, not posted without the mirror. Missing: ${missing}.`];
     else [state, note] = ["ready", row?.error ? `Last try failed: ${row.error}` : "Ready for its new version."];
 
     out.push({
       row, source: p, video, clean, later: !!later,
       item: {
-        externalId: reel.externalId, title: reel.title || "Untitled reel", url: reel.url, thumbUrl: reel.thumbUrl ?? fileUrl(video?.thumbPath), publishedAt: p.at, dueAt, views: reel.views, verdict, approved: !!row?.approved, state, note,
+        externalId: reel.externalId, title: reel.title || "Untitled reel", url: reel.url, thumbUrl: reel.thumbUrl ?? fileUrl(video?.thumbPath), publishedAt: p.at, dueAt, views: reel.views, verdict, approved: !!row?.approved, state, note, missing: ["waiting", "unverified", "blocked", "held"].includes(state) ? missing : null,
         video: video ? { id: video.id, title: video.title } : null, kit: video ? kit : null, steps: variation?.steps ?? [],
         credits: creditIdeas({ verdict, views: reel.views, minViews: s.minViews, kit, answers: row?.creditAnswers ?? {} }),
         repost: rt ? { postId: rt.postId, targetId: rt.id, at: rt.publishedAt ?? rt.scheduledAt, url: rt.externalUrl, status: rt.status, views: rt.views } : null,
@@ -309,7 +313,7 @@ export async function aiOverview() {
       const n = (...s: AiState[]) => items.filter((i) => s.includes(i.state)).length;
       return {
         id: p.id, name: p.name, platform: p.platform, avatarUrl: p.avatarUrl, aiInfluencer: p.aiInfluencer, settings: aiSettings(p.aiSettings),
-        caught: items.filter((i) => i.verdict === "caught").length, queued: n("scheduled"), posted: n("posted"), needsYou: n("blocked", "unverified", "failed"),
+        caught: items.filter((i) => i.verdict === "caught").length, queued: n("scheduled"), posted: n("posted"), needsYou: n("held", "blocked", "unverified", "failed"),
         credits: items.flatMap((i) => i.credits.filter((c) => !c.answer).map((c) => ({ ...c, externalId: i.externalId, title: i.title }))),
       };
     }),

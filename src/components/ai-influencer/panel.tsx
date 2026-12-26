@@ -22,6 +22,7 @@ const STATE: Record<AiState, [Parameters<typeof Badge>[0]["tone"], string]> = {
   missed: ["neutral", "Did not catch on"],
   unverified: ["warn", "Your call"],
   ready: ["volt", "Ready"],
+  held: ["warn", "On hold"],
   blocked: ["warn", "Needs you"],
   repeated: ["neutral", "Already reposted"],
   scheduled: ["violet", "In the queue"],
@@ -89,7 +90,7 @@ function Rules({ pageId, settings: s }: { pageId: string; settings: AiSettings }
       <div className="space-y-5 p-5">
         <div className={cn("rounded-lg border p-3", s.autopilot ? "border-volt/40 bg-volt/5" : "border-border")}>
           <Switch checked={s.autopilot} onChange={(v) => !busy && save({ autopilot: v }, v ? "Autopilot on" : "Autopilot off. Reposts in the queue were canceled.")} label={<span className="font-medium">Repurpose autopilot</span>} />
-          <p className="mt-2 text-xs text-muted">{s.autopilot ? "Schedules reels marked Ready by itself, at most one a day." : "Off. Views are counted, nothing is scheduled."}</p>
+          <p className="mt-2 text-xs text-muted">{s.autopilot ? "Schedules reels marked Ready by itself, at most one a day. A reel that can't be mirrored yet waits, On hold." : "Off. Views are counted, nothing is scheduled."}</p>
         </div>
         <Field label="Caught on from" hint="views in 7 days">
           <Input type="number" min={1} inputMode="numeric" value={views} onChange={(e) => setViews(e.target.value)} />
@@ -148,7 +149,7 @@ function Reel({ pageId, item: i, minViews, library, clips }: { pageId: string; i
   const [open, setOpen] = useState(false);
   const [tone, label] = STATE[i.state];
   const send = (json: Record<string, unknown>, msg: string) => act(() => api(`/api/ai-influencer/pages/${pageId}/reels/${encodeURIComponent(i.externalId)}`, { method: "PATCH", json }), msg);
-  const active = ["waiting", "ready", "blocked", "unverified", "scheduled"].includes(i.state);
+  const active = ["waiting", "ready", "held", "blocked", "unverified", "scheduled"].includes(i.state);
   const linkable = !i.video || i.repost === null;
   return (
     <Card className="overflow-hidden">
@@ -171,6 +172,7 @@ function Reel({ pageId, item: i, minViews, library, clips }: { pageId: string; i
             {i.repost?.at && i.state === "scheduled" && <> It goes out {new Date(i.repost.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.</>}
             {i.repost?.url && <> <a href={i.repost.url} target="_blank" rel="noreferrer" className="text-volt hover:underline">Open the repost</a>{i.repost.views != null && `, ${compact(i.repost.views)} views`}</>}
           </p>
+          {i.missing && i.state !== "held" && i.state !== "blocked" && <p className="mt-1 text-[13px] text-warn">Before day 7 it still needs {i.missing}.</p>}
           <div className="mt-2.5 flex flex-wrap gap-2">
             {(i.state === "unverified" || (i.state === "repeated" && i.verdict !== "missed" && !i.approved)) && <Button size="sm" disabled={busy} onClick={() => send({ action: "approve" }, "Approved")}>Repost anyway</Button>}
             {active && <Button size="sm" variant="ghost" disabled={busy} onClick={() => send({ action: "dismiss" }, "Skipped")}>Skip this reel</Button>}

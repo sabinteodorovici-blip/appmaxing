@@ -84,6 +84,8 @@ describe("AI Influencer Repurpose & Autopilot", async () => {
     expect(await item("young")).toMatchObject({ state: "waiting", verdict: "caught" });
     expect(await item("r1")).toMatchObject({ state: "blocked", verdict: "caught", video: null });
     await runAs("adm", () => ai.updateAiItem(pageId, "r1", { action: "link", videoId: "v1" }));
+    expect((await item("r1")).state).toBe("held");
+    await runAs("adm", () => ai.updateClipKit("v1", { text: "clean" }));
     expect((await item("r1")).state).toBe("ready");
     const r = await run();
     expect(r.scheduled).toBeNull();
@@ -116,8 +118,13 @@ describe("AI Influencer Repurpose & Autopilot", async () => {
     await db.insert(schema.assets).values({ id: "snd", ownerId: "adm", kind: "sound", name: "Oud", path: "assets/sounds/snd.mp3" });
     await clip("v1c");
     await runAs("adm", () => updatePage(pageId, { hookPool: ["Stolen hook"] }));
+    // La termen, cu scris ars si fara varianta curata: asteapta, cu motivul, si nu programeaza nimic.
+    await runAs("adm", () => ai.updateClipKit("v1", { text: "burned" }));
+    expect(await item("r1")).toMatchObject({ state: "held", missing: "the same clip without the text, and its subtitles" });
+    expect((await run()).scheduled).toBeNull();
+    expect(await targets()).toHaveLength(0);
     await runAs("adm", () => ai.updateClipKit("v1", { cleanVideoId: "v1c", subtitles: "1\n00:00:01,000 --> 00:00:03,000\nMy friend.", info: ["Ready in 25 minutes"], caption: "New words\n#dede" }));
-    await clip("v2");
+    await clip("v2", { aiKit: { text: "clean" } });
     await reel("r2", "My friend, the olive oil secret of grandma", 7.5, 1500);
     await db.update(schema.aiReposts).set({ videoId: "v2" }).where(eq(schema.aiReposts.externalId, "r2"));
     await run().then((r) => expect(r.scheduled?.externalId).toBe("r1"));
