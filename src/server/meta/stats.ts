@@ -5,6 +5,7 @@
  * Erorile pe o postare nu opresc restul: unele metrici lipsesc pentru postari foarte noi sau fara permisiuni.
  */
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type Column } from "drizzle-orm";
+import { isGone } from "@/lib/gone-posts";
 import { getDb, schema } from "../db/client";
 import { ownedBy } from "../scope";
 import { decrypt } from "./crypto";
@@ -111,6 +112,8 @@ export type PageCheck = {
   changes: PageChange[];
   /** Postari din ultimele 30 de zile la care Meta n-a dat views. */
   unreadPosts: number;
+  /** Postari din AppMaxing care nu mai sunt pe Pagina (sterse sau arhivate). */
+  gonePosts: number;
 };
 export type StatsSyncResult = { pages: number; posts: number; errors: number; checks: PageCheck[] };
 
@@ -154,7 +157,7 @@ const totalViews = (rows: Array<{ views: number | null }>) => rows.reduce((a, r)
 /** Citeste o Pagina din Meta, scrie ce e diferit si spune ce s-a schimbat. Nu arunca: eroarea ramane pe Pagina. */
 async function syncPage(p: PageRow, now: number, before: PageBefore | undefined, force: boolean) {
   const db = getDb();
-  const check: PageCheck = { pageId: p.id, name: p.name, platform: p.platform, error: null, changes: [], unreadPosts: 0 };
+  const check: PageCheck = { pageId: p.id, name: p.name, platform: p.platform, error: null, changes: [], unreadPosts: 0, gonePosts: 0 };
   const was = before ?? p;
   let reels: LiveReel[] = [];
   try {
@@ -216,6 +219,9 @@ export async function syncMetaStats(
   const done = await pool(due, 5, (p) => syncPage(p, now, opts.before?.get(p.id), maxAge === 0));
   const checks = new Map(done.map((d) => [d.check.pageId, d.check]));
   const reels = new Map(done.flatMap((d) => d.reels.map((r) => [`${d.check.pageId}:${r.externalId}`, r] as const)));
+  const snapshots = new Map(
+    done.map((d) => [d.check.pageId, { count: d.reels.length, oldest: d.reels.reduce<number | null>((a, r) => (r.publishedAt && (!a || r.publishedAt < a) ? r.publishedAt : a), null), at: now }]),
+  );
   const res: StatsSyncResult = { pages: done.filter((d) => !d.check.error).length, posts: 0, errors: done.filter((d) => d.check.error).length, checks: [...checks.values()] };
 
   const since = now - (opts.days ?? 30) * 86_400_000;
@@ -241,6 +247,12 @@ export async function syncMetaStats(
     if (!p?.accessTokenEnc || p.tokenStatus !== "ok" || checks.get(p.id)?.error) return;
     try {
       const live = reels.get(`${p.id}:${t.externalId}`);
+      if (isGone(t.publishedAt, !!live, snapshots.get(p.id))) {
+        await db.update(postTargets).set({ statsAt: now }).where(eq(postTargets.id, t.id));
+        const c = checks.get(p.id);
+        if (c) c.gonePosts++;
+        return;
+      }
       const token = decrypt(p.accessTokenEnc);
       const s = live?.views != null ? live : p.platform === "instagram" ? await instagramPostStats(t.externalId!, token) : await facebookPostStats(t.externalId!, token);
       if (s.views == null) throw new Error("no views");

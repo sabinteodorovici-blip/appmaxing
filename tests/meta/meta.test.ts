@@ -301,6 +301,12 @@ describe("Meta: conectare si publicare", async () => {
       expect((await pageStats({ days: 7 })).find((p) => p.id === ig.id)).toMatchObject({ followers: 77, viewsInRange: 900, postsInRange: 1 });
       expect(of(a, (await byExt("facebook", "P3")).id).error).toMatch(/permission/);
 
+      // O postare din AppMaxing stearsa de pe Pagina nu mai intra in cifre
+      const old = Date.now() - 2 * 86_400_000;
+      await getDb().insert(schema.postTargets).values({ id: "tgt_gone", postId: "post_r", pageId: p1.id, status: "published", publisher: "meta", externalId: "R0", publishedAt: old, views: 9999 });
+      expect(of(await resyncMeta({ pageId: p1.id }), p1.id)).toMatchObject({ gonePosts: 1, unreadPosts: 0 });
+      expect(await stat()).toMatchObject({ viewsInRange: 350, postsInRange: 2 });
+
       // Nimic schimbat, apoi un clip sters de pe Pagina
       expect(of(await resyncMeta({ pageId: p1.id }), p1.id).changes).toEqual([]);
       state.reels = state.reels.slice(0, 1);

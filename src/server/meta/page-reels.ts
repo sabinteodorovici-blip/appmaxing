@@ -1,3 +1,4 @@
+import { MAX_REELS } from "@/lib/gone-posts";
 import { graphGet, graphGetAll, MetaError } from "./graph";
 
 /** Un reel de pe Pagina, indiferent cum a fost postat (manual sau din AppMaxing). */
@@ -12,7 +13,6 @@ export type LiveReel = {
   publishedAt: number | null;
 };
 
-const MAX_REELS = 100;
 /** Pe Instagram views-urile se cer cu cate un apel pe clip: le luam doar la cele din perioada aratata in site. */
 const IG_VIEWS_DAYS = 30;
 
