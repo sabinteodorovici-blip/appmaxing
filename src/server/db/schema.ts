@@ -151,7 +151,9 @@ export const templates = pgTable("templates", {
 export const metaAccounts = pgTable("meta_accounts", {
   id: text("id").primaryKey(),
     ownerId: owner(),
-  fbUserId: text("fb_user_id").notNull(),
+  // facebook = login Facebook (Pagini + IG legate); instagram = cont IG conectat direct (Unified Login), un rand per cont
+  provider: text("provider").$type<"facebook" | "instagram">().notNull().default("facebook"),
+  fbUserId: text("fb_user_id").notNull(), // la provider instagram: id-ul contului IG
   name: text("name").notNull(),
   label: text("label"),
   userTokenEnc: text("user_token_enc").notNull(),

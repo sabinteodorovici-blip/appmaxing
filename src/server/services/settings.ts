@@ -65,6 +65,12 @@ export async function addRemovedPages(ownerId: string | null, refs: string[]) {
   await write(removedKey(ownerId), [...new Set([...cur, ...refs])]);
 }
 
+/** Conectarea explicita a unui cont eliminat il aduce inapoi. */
+export async function dropRemovedPage(ownerId: string | null, ref: string) {
+  const cur = await getRemovedPages(ownerId);
+  if (cur.includes(ref)) await write(removedKey(ownerId), cur.filter((r) => r !== ref));
+}
+
 export async function clearRemovedPages(ownerId: string | null) {
   await write(removedKey(ownerId), []);
 }

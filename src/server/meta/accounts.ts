@@ -25,6 +25,15 @@ export const META_SCOPES = [
   "instagram_manage_comments",
 ];
 
+/** Permisiunile din configuratia Unified Login (login direct cu Instagram, fara Pagina Facebook). */
+export const IG_LOGIN_SCOPES = [
+  "instagram_basic",
+  "instagram_content_publish",
+  "instagram_manage_comments",
+  "instagram_manage_insights",
+  "instagram_manage_messages",
+];
+
 // ---------- OAuth ----------
 
 export function newOAuthState() {
@@ -142,7 +151,7 @@ export function publicAccount(a: MetaAccount) {
   void _hidden;
   return {
     ...rest,
-    missingScopes: META_SCOPES.filter((s) => !a.scopes.includes(s)),
+    missingScopes: (a.provider === "instagram" ? IG_LOGIN_SCOPES : META_SCOPES).filter((s) => !a.scopes.includes(s)),
     expiresSoon: !!a.tokenExpiresAt && a.tokenExpiresAt - Date.now() < 7 * 86400_000,
   };
 }
@@ -194,6 +203,7 @@ export type SyncResult = { facebook: number; instagram: number; created: number;
 export async function syncAccount(accountId: string, opts: { workspaceId?: string | null } = {}): Promise<SyncResult> {
   const acc = await getAccount(accountId);
   if (!acc) throw new Error("Account not found");
+  if (acc.provider === "instagram") return syncInstagramAccount(acc, opts);
   const token = decrypt(acc.userTokenEnc);
   let list: FbPage[];
   try {
@@ -271,6 +281,48 @@ export async function syncAccount(accountId: string, opts: { workspaceId?: strin
   }
 
   await db.update(metaAccounts).set({ lastSyncAt: now, status: "ok", lastError: null }).where(eq(metaAccounts.id, accountId));
+  return res;
+}
+
+/** Contul IG conectat direct: un singur profil, cu token-ul lui (fara Pagina Facebook). */
+async function syncInstagramAccount(acc: MetaAccount, opts: { workspaceId?: string | null }): Promise<SyncResult> {
+  const res: SyncResult = { facebook: 0, instagram: 0, created: 0, linked: 0, lost: 0 };
+  const db = getDb();
+  const token = decrypt(acc.userTokenEnc);
+  const now = Date.now();
+  let ig: { id: string; username?: string; name?: string; profile_picture_url?: string };
+  try {
+    ig = await graphGet(acc.fbUserId, { fields: "id,username,name,profile_picture_url" }, token);
+  } catch (e) {
+    if (e instanceof MetaError && e.isAuth) {
+      await markAccount(acc.id, "invalid", e.message);
+      throw new Error(`The login for ${acc.name} is no longer valid. Reconnect the account. (${e.message})`);
+    }
+    throw e;
+  }
+  const handle = ig.username ? `@${ig.username}` : null;
+  if (!(await getRemovedPages(acc.ownerId)).includes(removedRef("instagram", acc.fbUserId))) {
+    await upsertConnectedPage(res, {
+      platform: "instagram",
+      externalId: acc.fbUserId,
+      name: handle ?? ig.name ?? acc.name,
+      handle,
+      avatarUrl: ig.profile_picture_url ?? null,
+      tokenEnc: encrypt(token),
+      // Fara lista de permisiuni (Meta nu a raspuns) nu presupunem ca lipsesc; publicarea spune exact ce nu merge.
+      tokenStatus: !acc.scopes.length || acc.scopes.includes("instagram_content_publish") ? "ok" : "no_permission",
+      accountId: acc.id,
+      ownerId: acc.ownerId,
+      workspaceId: opts.workspaceId ?? null,
+      linkedPageId: null,
+      now,
+    });
+    res.instagram++;
+  }
+  await db
+    .update(metaAccounts)
+    .set({ name: handle ?? acc.name, lastSyncAt: now, status: "ok", lastError: null })
+    .where(eq(metaAccounts.id, acc.id));
   return res;
 }
 
