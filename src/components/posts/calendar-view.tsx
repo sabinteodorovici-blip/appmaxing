@@ -6,6 +6,7 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { Segmented, Select } from "@/components/ui/form";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
+import { AiTag } from "@/components/ui/ai-tag";
 import { cn } from "@/lib/utils";
 import { fmtTime, STATUS_COLOR, type TargetRow } from "./common";
 import { TargetPanel } from "./target-panel";
@@ -152,6 +153,7 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
                         <span className="w-11 shrink-0 text-sm tabular-nums text-muted">{fmtTime(when(r))}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm">{r.pageName}</span>
+                          {r.aiInfluencer && <AiTag size="sm" className="my-0.5" />}
                           <span className="block truncate text-xs text-subtle">{r.postTitle}</span>
                         </span>
                         <span className={cn("shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] capitalize", STATUS_COLOR[r.target.status])}>{r.target.status}</span>
@@ -204,6 +206,7 @@ export function CalendarView({ pages }: { pages: Array<{ id: string; name: strin
                       <span className="min-w-0 flex-1">
                         <span className="block tabular-nums opacity-80">{fmtTime(when(r))}</span>
                         <span className="block truncate text-fg/90">{r.pageName}</span>
+                        {r.aiInfluencer && <AiTag size="sm" short={view === "month"} className="my-0.5" />}
                         {view === "week" && <span className="block truncate text-[10px] opacity-60">{r.postTitle}</span>}
                       </span>
                     </button>

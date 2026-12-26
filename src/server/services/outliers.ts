@@ -53,7 +53,7 @@ export async function runOutlierBoost(opts: { now?: number; dryRun?: boolean; lo
     .from(postTargets)
     .innerJoin(posts, eq(postTargets.postId, posts.id))
     .innerJoin(pages, eq(postTargets.pageId, pages.id))
-    .where(and(eq(postTargets.status, "published"), isNotNull(postTargets.publishedAt), gte(postTargets.publishedAt, since), eq(pages.active, true)));
+    .where(and(eq(postTargets.status, "published"), isNotNull(postTargets.publishedAt), gte(postTargets.publishedAt, since), eq(pages.active, true), eq(pages.aiInfluencer, false)));
   const skip = await boostedIds();
   // Variatiile si repostarile noastre nu declanseaza la randul lor alt boost (evitam bucla).
   for (const r of rows) if (r.title.startsWith(SPLIT_PREFIX) || r.title.startsWith(REPOST_PREFIX)) skip.add(r.id);

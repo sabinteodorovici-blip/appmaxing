@@ -24,7 +24,7 @@ function usePatchPage(pageId: string) {
 }
 
 /** Comutatoarele din antet: postare pornita si repurposing. */
-export function PageToggles({ pageId, active, repurpose, autopilot }: { pageId: string; active: boolean; repurpose: boolean; autopilot: boolean }) {
+export function PageToggles({ pageId, active, repurpose, autopilot }: { pageId: string; active: boolean; repurpose: boolean; /** null = contul are autopilotul AI Influencer, nu pe cel de produse. */ autopilot: boolean | null }) {
   const patch = usePatchPage(pageId);
   return (
     <div className="flex items-center gap-4 rounded-lg border border-border bg-card/70 px-3 py-1.5">
@@ -32,9 +32,9 @@ export function PageToggles({ pageId, active, repurpose, autopilot }: { pageId: 
       <span title="Every upload gets a fresh file: 0.2 to 1s trimmed at random plus tiny speed, zoom and color changes, so the platform sees a new video.">
         <Switch checked={repurpose} onChange={(v) => patch({ repurpose: v }, v ? "Repurposing on: each upload becomes a new video" : "Repurposing off")} label={<span className="text-[13px]">Repurpose</span>} />
       </span>
-      <span title="The page fills its own queue: it rotates the clips from its Content tab, Posts per day each day.">
+      {autopilot !== null && <span title="The page fills its own queue: it rotates the clips from its Content tab, Posts per day each day.">
         <Switch checked={autopilot} onChange={(v) => patch(v ? { autopilot: true, repurpose: true } : { autopilot: false }, v ? "Autopilot on: the page rotates its clips (Repurpose turned on too)" : "Autopilot off")} label={<span className="text-[13px]">Autopilot</span>} />
-      </span>
+      </span>}
     </div>
   );
 }

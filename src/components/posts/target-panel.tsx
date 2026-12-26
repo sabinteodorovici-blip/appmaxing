@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Ban, CalendarClock, ExternalLink, RotateCw, Send, Wand2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea, Field } from "@/components/ui/form";
+import { AiTag } from "@/components/ui/ai-tag";
 import { PlatformBadge, StatusBadge } from "@/components/ui/badge";
 import { api } from "@/components/ui/api";
 import { useToast } from "@/components/ui/toast";
@@ -40,6 +41,7 @@ export function TargetPanel({ row, onClose, onChanged }: { row: TargetRow; onClo
       <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2"><span className="truncate font-display font-semibold">{row.pageName}</span><PlatformBadge platform={row.platform} /></div>
+          {row.aiInfluencer && <AiTag className="mt-1.5" />}
           <div className="mt-1 truncate text-xs text-muted">{row.postTitle}</div>
         </div>
         <button onClick={onClose} className="rounded p-1 text-muted hover:text-fg"><X className="h-4 w-4" /></button>

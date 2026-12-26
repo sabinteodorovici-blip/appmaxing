@@ -57,7 +57,7 @@ export async function publishToMeta(req: PublishRequest, opts: MetaPublishOption
     throw new PublishError(`${page.name}: ${(e as Error).message}`, { retryable: false });
   }
   try {
-    const base = { token, videoFile: req.videoFile, caption: req.caption, title: req.title, firstComment: req.firstComment, signal, log: opts.log };
+    const base = { token, videoFile: req.videoFile, caption: req.caption, title: req.title, firstComment: req.firstComment, requireAiLabel: page.aiInfluencer, signal, log: opts.log };
     if (page.platform === "facebook") {
       return await publishFacebookReel(page.externalId!, { ...base, state: opts.draft ? "DRAFT" : "PUBLISHED" });
     }
