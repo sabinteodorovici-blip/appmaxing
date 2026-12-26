@@ -78,6 +78,7 @@ function ResyncReport({ result, onClose }: { result: ResyncResult; onClose: () =
                   <span className="min-w-0 text-right tabular-nums">{c.field === "photo" ? "updated" : <><span className="text-subtle">{show(c.from)} to </span>{show(c.to)}</>}</span>
                 </div>
               ))}
+              {p.gonePosts > 0 && <div className="mt-1 text-[13px] text-subtle">{p.gonePosts} {p.gonePosts === 1 ? "post is" : "posts are"} no longer on the Page, so not counted.</div>}
               {p.unreadPosts > 0 && <div className="mt-1 text-[13px] text-warn">Meta gave no views for {p.unreadPosts} {p.unreadPosts === 1 ? "post" : "posts"}.</div>}
             </div>
           ))}

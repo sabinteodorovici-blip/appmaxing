@@ -3,6 +3,7 @@
  * aduse din Meta (vizualizari, like-uri, comentarii, urmaritori). Totul e filtrat pe contul curent.
  */
 import { and, asc, eq, getTableColumns, gte, inArray, or, sql } from "drizzle-orm";
+import { isGone } from "@/lib/gone-posts";
 import { getDb, schema } from "../db/client";
 import { fileUrl } from "../config";
 import { localDayKey } from "@/lib/timezone";
@@ -16,6 +17,7 @@ const DAY = 86_400_000;
 
 type TargetRow = {
   externalId: string | null;
+  publisher: string | null;
   id: string;
   pageId: string;
   postId: string;
@@ -34,13 +36,15 @@ type TargetRow = {
   liveThumb?: string | null;
 };
 
-/** Postarile din AppMaxing plus reel-urile puse direct pe Pagina, ca cifrele sa fie cele de pe Facebook / Instagram. */
+/** Postarile din AppMaxing (fara cele sterse intre timp) plus reel-urile puse direct pe Pagina, ca cifrele sa fie cele de pe Facebook / Instagram. */
 async function loadTargets(since: number): Promise<TargetRow[]> {
-  const [rows, reels] = await Promise.all([loadOwnTargets(since), loadReels(since)]);
+  const [rows, reels, snaps] = await Promise.all([loadOwnTargets(since), loadReels(since - DAY), loadSnapshots()]);
   if (!reels.length) return rows;
   const live = new Map(reels.map((r) => [`${r.pageId}:${r.externalId}`, r]));
-  const merged = rows.map((t) => {
-    const r = t.externalId ? live.get(`${t.pageId}:${t.externalId}`) : undefined;
+  const liveOf = (t: TargetRow) => (t.externalId ? live.get(`${t.pageId}:${t.externalId}`) : undefined);
+  const present = rows.filter((t) => !(t.status === "published" && t.publisher === "meta" && t.externalId && isGone(t.publishedAt, !!liveOf(t), snaps.get(t.pageId))));
+  const merged = present.map((t) => {
+    const r = liveOf(t);
     // Views-urile doar cresc: cifra mai mare e cea mai noua.
     return r ? { ...t, views: Math.max(t.views ?? 0, r.views ?? 0), likes: r.likes ?? t.likes, comments: r.comments ?? t.comments } : t;
   });
@@ -53,10 +57,11 @@ async function loadTargets(since: number): Promise<TargetRow[]> {
     ).map((t) => `${t.pageId}:${t.externalId}`),
   );
   const manual = reels
-    .filter((r) => !ours.has(`${r.pageId}:${r.externalId}`))
+    .filter((r) => r.publishedAt! >= since && !ours.has(`${r.pageId}:${r.externalId}`))
     .map((r): TargetRow => ({
       id: `reel:${r.externalId}`,
       externalId: r.externalId,
+      publisher: null,
       pageId: r.pageId,
       postId: "",
       status: "published",
@@ -75,6 +80,15 @@ async function loadTargets(since: number): Promise<TargetRow[]> {
   return [...merged, ...manual];
 }
 
+/** Pentru fiecare Pagina: cat acopera lista de reel-uri si cand a fost citita. */
+async function loadSnapshots() {
+  const rows = await getDb()
+    .select({ pageId: pageReels.pageId, count: sql<number>`count(*)::int`, oldest: sql<string | null>`min(${pageReels.publishedAt})`, at: sql<string>`max(${pageReels.updatedAt})` })
+    .from(pageReels)
+    .groupBy(pageReels.pageId);
+  return new Map(rows.map((r) => [r.pageId, { count: r.count, oldest: r.oldest == null ? null : Number(r.oldest), at: Number(r.at) }]));
+}
+
 async function loadReels(since: number) {
   return getDb()
     .select(getTableColumns(pageReels))
@@ -88,6 +102,7 @@ async function loadOwnTargets(since: number) {
     .select({
       id: postTargets.id,
       externalId: postTargets.externalId,
+      publisher: postTargets.publisher,
       pageId: postTargets.pageId,
       postId: postTargets.postId,
       status: postTargets.status,
