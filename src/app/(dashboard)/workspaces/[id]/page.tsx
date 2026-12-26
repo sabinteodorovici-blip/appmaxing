@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Users } from "lucide-react";
 import { EmptyState } from "@/components/ui/card";
 import { Avatar, GoalBar, KpiRow } from "@/components/analytics/bits";
-import { ConnectCta, RefreshStatsButton } from "@/components/analytics/actions";
+import { ConnectCta, ResyncButton } from "@/components/analytics/actions";
 import { PagesTable } from "@/components/pages/pages-table";
 import { AddPageButton } from "@/components/pages/page-settings";
 import { ClientDot } from "@/components/workspaces/clients";
@@ -41,7 +41,7 @@ export default async function WorkspaceDetail({ params }: { params: Promise<{ id
         </div>
         <div className="flex flex-wrap gap-2">
           <EditWorkspaceButtons clients={clients.map((c) => ({ id: c.id, name: c.name, color: c.color }))} workspace={{ id: ws.id, name: ws.name, color: ws.color, notes: ws.notes, productLink: ws.productLink, ctaKeyword: ws.ctaKeyword, clientId: ws.clientId }} />
-          <RefreshStatsButton />
+          <ResyncButton />
           <AddPagesToWorkspace workspaceId={ws.id} pages={others} />
           <AddPageButton templates={templates.map((t) => ({ id: t.id, name: t.name, workspaceIds: t.workspaceIds }))} workspaces={workspaces.map((w) => ({ id: w.id, name: w.name }))} defaultWorkspace={ws.id} canHide={await vaultUnlocked() && (await me())?.role === "admin"} />
           <ConnectCta workspaceId={ws.id} />

@@ -18,6 +18,7 @@ import * as clientsSvc from "../services/clients";
 import { buildDailyReport } from "../services/daily-report";
 import { alertsConfigInput, getAlertsConfig, lastAlertsRun, runAlerts, updateAlertsConfig } from "../services/alerts";
 import { getOutlierConfig, runOutlierBoost, updateOutlierConfig } from "../services/outliers";
+import { resyncMeta } from "../meta/resync";
 import { runAs } from "../scope";
 import { PRODUCT_STATUSES } from "../services/products";
 import type { HookItem } from "@/lib/template-schema";
@@ -480,6 +481,14 @@ export function createAppMaxingMcp(opts: McpOptions) {
     async ({ onlyActive }) =>
       (await pagesSvc.listPages(onlyActive ?? false)).map((p) => ({ id: p.id, name: p.name, platform: p.platform, handle: p.handle, active: p.active, defaultTemplateId: p.defaultTemplateId, hookPool: p.hookPool })),
     { readOnlyHint: true },
+  );
+
+  tool(
+    "resync_pages",
+    "Butonul Resync: verifica acum in Meta numele, poza, urmaritorii si views-urile Paginilor (Facebook si Instagram, si clipurile postate manual), corecteaza ce e diferit si arata schimbarile si Paginile care n-au putut fi citite.",
+    { pageId: z.string().optional() },
+    async ({ pageId }) => resyncMeta({ pageId }),
+    { readOnlyHint: false },
   );
 
   tool(

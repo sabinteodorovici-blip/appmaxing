@@ -7,12 +7,12 @@ import { LinkButton } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/brand/platform-icons";
 import { AreaChart } from "@/components/analytics/area-chart";
 import { Avatar, GoalBar, LinkTabs } from "@/components/analytics/bits";
-import { ConnectCta, RefreshStatsButton } from "@/components/analytics/actions";
+import { ConnectCta, ResyncButton } from "@/components/analytics/actions";
 import { PageSettings } from "@/components/pages/page-settings";
 import { ShopifyCard } from "@/components/pages/shopify-card";
 import { AutopilotCard, PageContentGrid, PageToggles, ProfileCard, QueueGrid } from "@/components/pages/page-detail";
 import { autopilotStatus } from "@/server/services/autopilot";
-import { dayKeys, followerHistory, pageStats } from "@/server/services/analytics";
+import { dayKeys, followerHistory, pageStats, publishedOnPage } from "@/server/services/analytics";
 import { getPage } from "@/server/services/pages";
 import { listTemplates } from "@/server/services/templates";
 import { listWorkspaces } from "@/server/services/workspaces";
@@ -47,15 +47,15 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
   const page = await getPage(id);
   if (!page) notFound();
   const days = 30;
-  const [stats, items] = await Promise.all([
+  const [stats, items, published] = await Promise.all([
     pageStats({ days }),
     calendar(nowMs() - days * 86_400_000, nowMs() + 30 * 86_400_000, id),
+    publishedOnPage(id, days),
   ]);
   const s = stats.find((p) => p.id === id)!;
   const tz = page.timezone;
   const week = new Set(dayKeys(7, tz));
-  const published = items.filter((t) => t.target.status === "published" && t.target.publishedAt);
-  const postedWeek = published.filter((t) => week.has(localDayKey(t.target.publishedAt!, tz))).length;
+  const postedWeek = published.filter((t) => week.has(localDayKey(t.publishedAt, tz))).length;
   const queue = items
     .filter((t) => ["scheduled", "publishing", "failed", "draft"].includes(t.target.status) && (t.target.scheduledAt ?? Infinity) >= nowMs() - 86_400_000)
     .sort((a, b) => (a.target.scheduledAt ?? Infinity) - (b.target.scheduledAt ?? Infinity));
@@ -67,9 +67,9 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
   if (tab === "overview") {
     const keys = dayKeys(days, tz);
     const series = keys.map((k) => {
-      const day = published.filter((t) => localDayKey(t.target.publishedAt!, tz) === k);
+      const day = published.filter((t) => localDayKey(t.publishedAt, tz) === k);
       const [, m, d] = k.split("-").map(Number);
-      return { label: `${d}/${m}`, value: day.reduce((a, t) => a + (t.target.views ?? 0), 0), extra: `${day.length} posts` };
+      return { label: `${d}/${m}`, value: day.reduce((a, t) => a + (t.views ?? 0), 0), extra: `${day.length} posts` };
     });
     const hist = await followerHistory(id, days);
     const fSeries = hist.filter((h) => h.followers != null).map((h) => {
@@ -163,26 +163,25 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
       </>
     );
   } else if (tab === "posted") {
-    const posted = [...published].sort((a, b) => b.target.publishedAt! - a.target.publishedAt!);
     body = (
       <>
-        <div className="mb-4 text-sm font-medium">Posted content <span className="ml-1 text-subtle">{posted.length} in the last 30 days</span></div>
-        {posted.length === 0 ? (
+        <div className="mb-4 text-sm font-medium">Posted content <span className="ml-1 text-subtle">{published.length} in the last 30 days</span></div>
+        {published.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted">Nothing published in the last 30 days.</div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {posted.map((t, i) => (
-              <div key={t.target.id} className="overflow-hidden rounded-xl border border-border bg-card/70">
+            {published.map((t, i) => (
+              <div key={t.id} className="overflow-hidden rounded-xl border border-border bg-card/70">
                 <div className="relative aspect-[9/16] bg-bg-soft">
-                  {(t.renderThumbUrl ?? t.videoThumbUrl) && <img src={(t.renderThumbUrl ?? t.videoThumbUrl)!} alt="" className="h-full w-full object-cover" />}
+                  {t.thumbUrl && <img src={t.thumbUrl} alt="" className="h-full w-full object-cover" />}
                   <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-                  {t.target.externalUrl && <a href={t.target.externalUrl} target="_blank" rel="noreferrer" aria-label="Open post" className="absolute right-2 top-2 rounded bg-black/70 p-1 text-white/80 hover:text-white"><ExternalLink className="h-3.5 w-3.5" /></a>}
-                  <span className="absolute bottom-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px]">{new Date(t.target.publishedAt!).toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" })}</span>
+                  {t.url && <a href={t.url} target="_blank" rel="noreferrer" aria-label="Open post" className="absolute right-2 top-2 rounded bg-black/70 p-1 text-white/80 hover:text-white"><ExternalLink className="h-3.5 w-3.5" /></a>}
+                  <span className="absolute bottom-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-[11px]">{new Date(t.publishedAt).toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" })}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs tabular-nums text-muted">
-                  <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{compact(t.target.views ?? 0)}</span>
-                  <span className="flex items-center gap-1"><Heart className="h-3 w-3" />{compact(t.target.likes ?? 0)}</span>
-                  <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" />{compact(t.target.comments ?? 0)}</span>
+                  <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{compact(t.views ?? 0)}</span>
+                  <span className="flex items-center gap-1"><Heart className="h-3 w-3" />{compact(t.likes ?? 0)}</span>
+                  <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" />{compact(t.comments ?? 0)}</span>
                 </div>
               </div>
             ))}
@@ -229,7 +228,7 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PageToggles pageId={page.id} active={page.active} repurpose={page.repurpose} autopilot={page.autopilot} />
-          <RefreshStatsButton />
+          <ResyncButton pageId={page.id} />
           {!s.connected && (page.platform === "facebook" || page.platform === "instagram") && <ConnectCta label="Connect" workspaceId={page.workspaceId ?? undefined} />}
           <LinkButton size="sm" variant="primary" href={`/composer?page=${page.id}`}>Schedule post</LinkButton>
         </div>
@@ -240,6 +239,9 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
         <span className="flex items-center gap-1.5"><Eye className="h-4 w-4 text-subtle" /><b className="tabular-nums text-fg">{compact(s.avgViews)}</b> avg views</span>
         <span className="flex items-center gap-1.5"><Repeat2 className="h-4 w-4 text-subtle" /><b className="tabular-nums text-fg">{s.postedToday}/{s.goalToday}</b> reels today</span>
         <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-subtle" /><b className="tabular-nums text-fg">{postedWeek}/{page.postsPerDay * 7}</b> this week</span>
+        {s.statsError
+          ? <span className="text-danger">Not up to date{s.statsAt ? `, numbers from ${timeAgo(s.statsAt)}` : ""}: {s.statsError}</span>
+          : s.statsAt && <span className="text-subtle">Checked {timeAgo(s.statsAt)}</span>}
         <span className="flex items-center gap-1.5"><Clock className="h-4 w-4 text-subtle" />{s.lastPostAt ? `Posted ${timeAgo(s.lastPostAt)}` : "Not posted yet"}</span>
       </div>
 

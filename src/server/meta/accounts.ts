@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "../db/client";
 import { metaConfig, metaConfigured } from "../config";
 import { newId } from "@/lib/utils";
@@ -311,6 +311,8 @@ async function upsertConnectedPage(
       res.linked++;
     }
   }
+  // Numele si handle-ul vin mereu din Meta: o Pagina redenumita acolo trebuie sa apara cu numele nou si aici.
+  const identity = { name: d.name, ...(d.handle ? { handle: d.handle } : {}) };
   const patch = {
     externalId: d.externalId,
     metaAccountId: d.accountId,
@@ -322,17 +324,20 @@ async function upsertConnectedPage(
   if (row) {
     // Daca aceeasi Pagina e accesibila din doua conturi, pastram contul care a conectat-o primul,
     // cu exceptia cazului in care token-ul acela nu mai e bun.
-    if (row.metaAccountId && row.metaAccountId !== d.accountId && row.tokenStatus === "ok") return row;
+    if (row.metaAccountId && row.metaAccountId !== d.accountId && row.tokenStatus === "ok") {
+      await db.update(pages).set(identity).where(eq(pages.id, row.id));
+      return { ...row, ...identity };
+    }
     await db
       .update(pages)
       .set({
         ...patch,
-        handle: row.handle || d.handle,
+        ...identity,
         connectedAt: row.connectedAt ?? d.now,
         workspaceId: row.workspaceId ?? d.workspaceId,
       })
       .where(eq(pages.id, row.id));
-    return { ...row, ...patch };
+    return { ...row, ...patch, ...identity };
   }
   const id = newId("pg");
   await db.insert(pages).values({
@@ -349,6 +354,34 @@ async function upsertConnectedPage(
   res.created++;
   const [created] = await db.select().from(pages).where(eq(pages.id, id)).limit(1);
   return created;
+}
+
+/**
+ * Aduce numele de acum (si @username-ul pe Instagram) al fiecarei Pagini conectate, ca o redenumire facuta
+ * pe Facebook sa apara singura, fara Sync. Chemata de cron la 10 minute. O Pagina care nu raspunde ramane cum e.
+ */
+export async function refreshPageNames() {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(pages)
+    .where(and(inArray(pages.platform, ["facebook", "instagram"]), eq(pages.tokenStatus, "ok"), isNotNull(pages.externalId), isNotNull(pages.accessTokenEnc)));
+  const renamed: Array<{ pageId: string; from: string; to: string }> = [];
+  await Promise.all(
+    rows.map(async (p) => {
+      try {
+        const ig = p.platform === "instagram";
+        const live = await graphGet<{ name?: string; username?: string }>(p.externalId!, { fields: ig ? "username" : "name" }, decrypt(p.accessTokenEnc!), AbortSignal.timeout(15_000));
+        const name = ig ? live.username && `@${live.username}` : live.name;
+        if (!name || (name === p.name && (!ig || name === p.handle))) return;
+        await db.update(pages).set({ name, ...(ig ? { handle: name } : {}) }).where(eq(pages.id, p.id));
+        renamed.push({ pageId: p.id, from: p.name, to: name });
+      } catch (e) {
+        console.error(`[page-names] ${p.name}:`, (e as Error).message);
+      }
+    }),
+  );
+  return renamed;
 }
 
 // ---------- Verificare token ----------

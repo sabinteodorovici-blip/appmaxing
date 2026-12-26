@@ -46,7 +46,7 @@ function PageForm({ initial, templates, workspaces, connected, onSave, onCancel,
   const [busy, setBusy] = useState(false);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Page name"><Input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Gadgets Daily" /></Field>
+      <Field label="Page name"><Input value={d.name} disabled={connected} title={connected ? "Comes from Meta. Rename the Page there and it updates here by itself." : undefined} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="e.g. Gadgets Daily" /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Platform">
           <Select value={d.platform} disabled={connected} onChange={(e) => setD({ ...d, platform: e.target.value })}>

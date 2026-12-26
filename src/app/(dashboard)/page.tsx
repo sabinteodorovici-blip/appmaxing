@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/brand/platform-icons";
 import { AreaChart } from "@/components/analytics/area-chart";
 import { Avatar, KpiRow, LinkTabs } from "@/components/analytics/bits";
-import { ConnectCta, ParamSelect, RefreshStatsButton } from "@/components/analytics/actions";
+import { ConnectCta, ParamSelect, ResyncButton } from "@/components/analytics/actions";
 import { dashboard, type Dashboard } from "@/server/services/analytics";
 import { me } from "@/server/services/users";
 import { listClients } from "@/server/services/clients";
@@ -61,7 +61,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               options={[{ value: "", label: "All clients" }, ...clients.map((c) => ({ value: c.id, label: c.name })), { value: "none", label: "No client" }]} />
           )}
           <ParamSelect name="days" value={String(days)} options={RANGES} />
-          <RefreshStatsButton />
+          <ResyncButton />
         </div>
       </div>
 
@@ -234,7 +234,8 @@ function Analytics({ d, days, ws, workspaces }: { d: Dashboard; days: number; ws
       <div className="flex flex-wrap items-center gap-2">
         <ParamSelect name="ws" value={ws} options={[{ value: "", label: "All workspaces" }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]} />
         <span className="text-xs text-subtle">
-          {d.statsUpdatedAt ? `Stats from Meta updated ${timeAgo(d.statsUpdatedAt)}.` : "Views come from Meta once posts are published. Use Refresh stats to pull them now."}
+          {d.statsUpdatedAt ? `Stats from Meta updated ${timeAgo(d.statsUpdatedAt)}.` : "Views come from Meta once posts are published. Use Resync to pull them now."}
+          {d.notUpdated.length > 0 && <span className="text-danger"> Could not read {d.notUpdated.join(", ")}: their numbers are old.</span>}
         </span>
       </div>
       <KpiRow items={kpis(d, days)} />
