@@ -1,34 +1,11 @@
 "use client";
-import { useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { Plug, RefreshCw } from "lucide-react";
+import { Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/form";
-import { useToast } from "@/components/ui/toast";
-import { api } from "@/components/ui/api";
 import { openConnect } from "@/components/connect/connect-account";
 
-export function RefreshStatsButton({ label = "Refresh stats" }: { label?: string }) {
-  const [busy, setBusy] = useState(false);
-  const router = useRouter();
-  const toast = useToast();
-  return (
-    <Button size="sm" variant="secondary" disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          const r = await api<{ pages: number; posts: number; errors: number }>("/api/stats/refresh", { method: "POST" });
-          toast(`Updated ${r.pages} Pages and ${r.posts} posts${r.errors ? ` (${r.errors} could not be read)` : ""}`);
-          router.refresh();
-        } catch (e) {
-          toast((e as Error).message, "error");
-        }
-        setBusy(false);
-      }}>
-      <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} /> {label}
-    </Button>
-  );
-}
+export { ResyncButton } from "./resync";
 
 export function ConnectCta({ workspaceId, label = "Connect account", variant = "primary" }: { workspaceId?: string; label?: string; variant?: "primary" | "secondary" }) {
   return (

@@ -3,7 +3,7 @@ import { PageHeader, EmptyState } from "@/components/ui/card";
 import { PagesTable, RemovedPagesNote } from "@/components/pages/pages-table";
 import { countRemovedPages } from "@/server/services/pages";
 import { AddPageButton } from "@/components/pages/page-settings";
-import { ConnectCta, ParamSelect, RefreshStatsButton } from "@/components/analytics/actions";
+import { ConnectCta, ParamSelect, ResyncButton } from "@/components/analytics/actions";
 import { pageStats } from "@/server/services/analytics";
 import { vaultUnlocked } from "@/server/vault";
 import { me } from "@/server/services/users";
@@ -29,7 +29,7 @@ export default async function PagesPage({ searchParams }: { searchParams: Promis
         subtitle={`${pages.length} Pages across ${wsUsed} workspaces with ${compact(followers)} followers. ${attention} need attention.`}
         action={<>
           <ParamSelect name="days" value={String(days)} options={[{ value: "7", label: "Last 7 days" }, { value: "14", label: "Last 14 days" }, { value: "30", label: "Last 30 days" }]} className="h-8 w-auto text-[13px]" />
-          <RefreshStatsButton />
+          <ResyncButton />
           <AddPageButton key={sp.add === "1" ? "add" : "list"} {...opts} openInitially={sp.add === "1"} canHide={await vaultUnlocked() && (await me())?.role === "admin"} />
         </>}
       />

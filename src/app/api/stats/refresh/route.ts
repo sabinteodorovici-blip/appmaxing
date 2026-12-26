@@ -1,8 +1,12 @@
-import { handle, ok } from "@/server/http";
-import { syncMetaStats } from "@/server/meta/stats";
+import { z } from "zod";
+import { body, handle, ok } from "@/server/http";
+import { resyncMeta } from "@/server/meta/resync";
 
-/** Aduce acum cifrele din Meta pentru contul curent (urmaritori, vizualizari, like-uri, comentarii). */
-export async function POST() {
-  return handle(async () => ok(await syncMetaStats({ maxAgeMs: 5 * 60_000, limit: 80 })));
+/** Resync: verifica acum in Meta Paginile contului curent si corecteaza ce e diferit. */
+export async function POST(req: Request) {
+  return handle(async () => {
+    const { pageId } = z.object({ pageId: z.string().optional() }).parse((await body(req)) ?? {});
+    return ok(await resyncMeta({ pageId }));
+  });
 }
-export const maxDuration = 60;
+export const maxDuration = 120;

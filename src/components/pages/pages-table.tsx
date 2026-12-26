@@ -218,6 +218,7 @@ export function PagesTable({ pages, workspaces, clients = [], days = 7, hideWork
                       <div><div className="text-subtle">Views {days}d</div><div className="mt-1 text-sm tabular-nums">{compact(p.viewsInRange)}</div></div>
                       <div><div className="text-subtle">Followers</div><div className="mt-1 text-sm tabular-nums">{compact(p.followers)}</div></div>
                     </div>
+                    {p.statsError && <StaleNote p={p} className="mt-2 pl-7" />}
                     <div className="mt-2 pl-7 text-xs text-muted">
                       {p.nextPostAt ? <>Next {timeUntil(p.nextPostAt)} <span className="text-subtle">· {p.upcoming} queued</span></> : p.lastPostAt ? <span className="text-subtle">Last post {timeAgo(p.lastPostAt)}</span> : <span className="text-subtle">Nothing scheduled</span>}
                     </div>
@@ -278,6 +279,7 @@ export function PagesTable({ pages, workspaces, clients = [], days = 7, hideWork
                           {!hideWorkspace && p.workspaceName && <><span>·</span><span className="truncate">{p.workspaceName}</span></>}
                             {!hideWorkspace && groupBy !== "client" && p.clientName && <><span>·</span><span className="truncate text-muted">{p.clientName}</span></>}
                         </span>
+                        {p.statsError && <StaleNote p={p} className="max-w-[220px] truncate" />}
                       </span>
                     </Link>
                   </td>
@@ -306,6 +308,11 @@ export function PagesTable({ pages, workspaces, clients = [], days = 7, hideWork
       <div className="text-center text-xs text-subtle">Showing {rows.length} of {pages.length} Pages</div>
     </div>
   );
+}
+
+/** Meta n-a raspuns la ultima verificare: cifrele de pe rand sunt vechi. */
+function StaleNote({ p, className }: { p: PageStat; className?: string }) {
+  return <span className={cn("block text-xs text-danger", className)} title={p.statsError ?? undefined}>Not up to date{p.statsAt ? `, numbers from ${timeAgo(p.statsAt)}` : ""}</span>;
 }
 
 type Sort = { key: SortKey; dir: 1 | -1 };

@@ -19,7 +19,7 @@ process.env.APPMAXING_SECRET = "test-secret-0123456789abcdef";
 /** Graph API simulat: suficient cat sa treaca prin toti pasii reali (OAuth, paginare, rupload, polling). */
 type Call = { method: string; path: string; query: URLSearchParams; form: URLSearchParams; headers: http.IncomingHttpHeaders; bytes: number };
 const calls: Call[] = [];
-const state = { fbStatusPolls: 0, igPolls: 0, ruploadFailOnce: true, finishError: null as null | { code: number; message: string; status: number } };
+const state = { fbStatusPolls: 0, igPolls: 0, ruploadFailOnce: true, followers: 10, refuseLikes: false, reels: [] as Array<Record<string, unknown>>, finishError: null as null | { code: number; message: string; status: number } };
 
 const PAGES = [
   { id: "P1", name: "Gadgets Daily", access_token: "page-token-1", tasks: ["CREATE_CONTENT", "MANAGE"], picture: { data: { url: "https://x/p1.jpg" } },
@@ -66,6 +66,21 @@ const server = http.createServer((req, res) => {
       if (q.get("after") === "c2") return send(res, 200, { data: visiblePages.slice(2) });
       return send(res, 200, { data: visiblePages.slice(0, 2), paging: visiblePages.length > 2 ? { next: `http://127.0.0.1:${port()}/v26.0/me/accounts?after=c2` } : {} });
     }
+
+    if (p.endsWith("/insights") && p !== "M2/insights") return send(res, 200, { data: [{ name: q.get("metric"), values: [{ value: p === "M1/insights" ? 900 : 5 }] }] });
+    if (p === "M2/insights") return send(res, 400, { error: { message: "Unsupported", code: 100 } });
+    if (p.endsWith("/video_reels") && req.method === "GET") {
+      if (q.get("fields")!.includes("likes") && state.refuseLikes) return send(res, 400, { error: { message: "(#100) Tried accessing nonexisting field", code: 100 } });
+      return send(res, 200, { data: p.startsWith("P1/") ? state.reels : [] });
+    }
+    if (p === "IG1/media") {
+      if (req.method === "GET") return send(res, 200, { data: [
+        { id: "M1", media_type: "VIDEO", timestamp: new Date().toISOString().replace(/\.\d+Z/, "+0000"), like_count: 4, comments_count: 1, caption: "Hi\nthere", permalink: "https://www.instagram.com/reel/m1/" },
+        { id: "M2", media_type: "IMAGE", timestamp: new Date().toISOString() },
+      ] });
+    }
+    const node = PAGES.find((x) => x.id === p || x.instagram_business_account?.id === p);
+    if (node && req.method === "GET") return send(res, 200, node.id === p ? { id: p, name: node.name, followers_count: state.followers, picture: node.picture } : { id: p, username: node.instagram_business_account!.username, followers_count: 77 });
 
     // Facebook Reels
     if (p === "P1/video_reels" && form.get("upload_phase") === "start") return send(res, 200, { video_id: "VID1", upload_url: "https://rupload.facebook.com/video-upload/v26.0/VID1" });
@@ -180,7 +195,7 @@ describe("Meta: conectare si publicare", async () => {
     expect(decrypt(raw.userTokenEnc)).toBe("long-short-user-token");
 
     const p1 = (await byExt("facebook", "P1"));
-    expect(p1.name).toBe("gadgets daily"); // pastreaza Pagina manuala, cu hook-urile ei
+    expect(p1.name).toBe("Gadgets Daily"); // Pagina manuala, cu hook-urile ei si numele din Meta
     expect(p1.hookPool).toEqual(["Hook manual"]);
     expect(p1.tokenStatus).toBe("ok");
     expect(decrypt(p1.accessTokenEnc!)).toBe("page-token-1");
@@ -213,6 +228,82 @@ describe("Meta: conectare si publicare", async () => {
     expect((await byExt("facebook", "P2")).tokenStatus).toBe("ok");
     const chk = await accounts.checkAccount(acc.id);
     expect(chk.ok).toBe(true);
+  });
+
+  it("o Pagina redenumita pe Facebook sau Instagram isi schimba numele la Sync si singura, din cron", async () => {
+    const [acc] = await accounts.listAccounts();
+    const ig = PAGES[0].instagram_business_account!;
+    const p1 = await byExt("facebook", "P1");
+    const names = async () => [(await byExt("facebook", "P1")).name, (await byExt("instagram", "IG1")).name, (await byExt("instagram", "IG1")).handle];
+    try {
+      PAGES[0].name = "One More Walk";
+      ig.username = "onemorewalk";
+      await accounts.syncAccount(acc.id);
+      expect(await names()).toEqual(["One More Walk", "@onemorewalk", "@onemorewalk"]);
+      expect((await byExt("facebook", "P1")).id).toBe(p1.id);
+      expect((await byExt("facebook", "P1")).hookPool).toEqual(["Hook manual"]);
+
+      PAGES[0].name = "Mindtug";
+      ig.username = "mindtug";
+      expect((await accounts.refreshPageNames()).map((r) => r.to).sort()).toEqual(["@mindtug", "Mindtug"]);
+      expect(await names()).toEqual(["Mindtug", "@mindtug", "@mindtug"]);
+      expect(await accounts.refreshPageNames()).toEqual([]);
+    } finally {
+      PAGES[0].name = "Gadgets Daily";
+      ig.username = "gadgetsdaily";
+      await accounts.refreshPageNames();
+    }
+  });
+
+  it("Resync corecteaza nume, followeri si views (si la clipurile postate manual) si spune ce s-a schimbat", async () => {
+    const { resyncMeta } = await import("@/server/meta/resync");
+    const { pageStats, publishedOnPage } = await import("@/server/services/analytics");
+    const created_time = new Date(Date.now() - 3600_000).toISOString().replace(/\.\d+Z/, "+0000");
+    const p1 = await byExt("facebook", "P1");
+    await getDb().insert(schema.posts).values({ id: "post_r", title: "Din AppMaxing", seed: "s" });
+    await getDb().insert(schema.postTargets).values({ id: "tgt_r", postId: "post_r", pageId: p1.id, status: "published", publisher: "meta", externalId: "R1", publishedAt: Date.now() - 3600_000, views: 3 });
+    const of = (r: Awaited<ReturnType<typeof resyncMeta>>, id: string) => r.pages.find((p) => p.pageId === id)!;
+    const field = (c: { changes: Array<{ field: string; from: unknown; to: unknown }> }, f: string) => c.changes.find((x) => x.field === f);
+    const stat = async () => (await pageStats({ days: 7 })).find((p) => p.id === p1.id)!;
+    try {
+      state.followers = 46;
+      state.refuseLikes = true; // Meta refuza campurile in plus: views-urile vin oricum
+      state.reels = [{ id: "R1", views: 100, created_time }, { id: "R2", views: 250, created_time, description: "Manual\n#dog" }];
+      PAGES[0].name = "Impawster";
+      const a = await resyncMeta();
+      expect(a.accountErrors).toEqual([]);
+      expect(of(a, p1.id).error).toBeNull();
+      expect(field(of(a, p1.id), "name")).toMatchObject({ from: "Gadgets Daily", to: "Impawster" });
+      expect(field(of(a, p1.id), "followers")).toMatchObject({ to: 46 });
+      expect(field(of(a, p1.id), "views")).toMatchObject({ from: 0, to: 350 });
+      expect(await stat()).toMatchObject({ name: "Impawster", followers: 46, viewsInRange: 350, postsInRange: 2, statsError: null }); // R1 nu se numara de doua ori
+      expect((await publishedOnPage(p1.id, 7)).map((x) => x.views).sort()).toEqual([100, 250]);
+      expect((await getDb().select().from(schema.postTargets).where(eq(schema.postTargets.id, "tgt_r")))[0].views).toBe(100);
+
+      const ig = await byExt("instagram", "IG1");
+      expect((await pageStats({ days: 7 })).find((p) => p.id === ig.id)).toMatchObject({ followers: 77, viewsInRange: 900, postsInRange: 1 });
+      expect(of(a, (await byExt("facebook", "P3")).id).error).toMatch(/permission/);
+
+      // Nimic schimbat, apoi un clip sters de pe Pagina
+      expect(of(await resyncMeta({ pageId: p1.id }), p1.id).changes).toEqual([]);
+      state.reels = state.reels.slice(0, 1);
+      expect(field(of(await resyncMeta({ pageId: p1.id }), p1.id), "reels")).toEqual({ field: "reels", from: 2, to: 1 });
+
+      // Meta nu raspunde: eroarea se vede, cifra veche nu trece drept proaspata
+      const at = (await stat()).statsAt;
+      await getDb().update(schema.pages).set({ accessTokenEnc: encrypt("limited-token") }).where(eq(schema.pages.id, p1.id));
+      const { syncMetaStats } = await import("@/server/meta/stats");
+      const bad = await syncMetaStats({ maxAgeMs: 0, pageId: p1.id });
+      expect(bad.checks[0].error).toMatch(/limit reached/);
+      expect(await stat()).toMatchObject({ statsAt: at, statsError: "Application request limit reached" });
+      expect((await resyncMeta()).pages.find((p) => p.pageId === p1.id)!.error).toBeNull(); // contul aduce token bun
+      expect((await stat()).statsError).toBeNull();
+    } finally {
+      Object.assign(state, { reels: [], refuseLikes: false });
+      PAGES[0].name = "Gadgets Daily";
+      await accounts.refreshPageNames();
+      await getDb().delete(schema.posts).where(eq(schema.posts.id, "post_r"));
+    }
   });
 
   it("o Pagina eliminata nu revine la sincronizare, pana e permisa din nou", async () => {
@@ -258,7 +349,7 @@ describe("Meta: conectare si publicare", async () => {
     const ig = (await byExt("instagram", "IG1"));
     const r = await publishToMeta((await req(ig.id)));
     expect(r).toEqual({ externalId: "MEDIA1", url: "https://www.instagram.com/reel/abc/" });
-    const create = calls.find((c) => c.path === "/v26.0/IG1/media")!;
+    const create = calls.find((c) => c.path === "/v26.0/IG1/media" && c.method === "POST")!;
     expect(create.form.get("media_type")).toBe("REELS");
     expect(create.form.get("upload_type")).toBe("resumable");
     expect(create.form.get("caption")).toBe("Best gadget #fyp");

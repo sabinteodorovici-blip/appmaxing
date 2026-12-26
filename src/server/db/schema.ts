@@ -194,6 +194,8 @@ export const pages = pgTable("pages", {
   // Statistici aduse din Meta (sincronizare periodica)
   followers: integer("followers"),
   statsAt: ms("stats_at"),
+  // De ce n-a putut fi citita Pagina ultima data (null = cifrele sunt bune); fara asta o cifra veche pare de acum
+  statsError: text("stats_error"),
   // Ultimele cifre de cont aduse din Meta (reach, profile views, interactions...), ultimele 28 de zile
   insights: jsonb("insights").$type<PageInsights>(),
   // Profil: bio, link din bio, link de profil, link de tracking pentru story
@@ -368,6 +370,26 @@ export const pageStatsDaily = pgTable(
     updatedAt: ms("updated_at").notNull().$defaultFn(now),
   },
   (t) => [uniqueIndex("page_stats_daily_pk").on(t.pageId, t.day)],
+);
+
+/** Cele mai noi reel-uri de pe Pagina, asa cum le da Meta: si cele postate manual, nu doar din AppMaxing. */
+export const pageReels = pgTable(
+  "page_reels",
+  {
+    pageId: text("page_id")
+      .notNull()
+      .references(() => pages.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    url: text("url"),
+    title: text("title").notNull().default(""),
+    thumbUrl: text("thumb_url"),
+    views: integer("views"),
+    likes: integer("likes"),
+    comments: integer("comments"),
+    publishedAt: ms("published_at"),
+    updatedAt: ms("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [uniqueIndex("page_reels_pk").on(t.pageId, t.externalId), index("page_reels_published_idx").on(t.publishedAt)],
 );
 
 /** Clipurile alocate unei Pagini (continutul din care posteaza). */

@@ -22,7 +22,7 @@ Pentru depanare: `pnpm mcp:inspect` deschide MCP Inspector.
 | Produse | `list_products`, `get_product`, `find_or_create_product`, `update_product` |
 | Biblioteca | `list_videos`, `get_video`, `import_video`, `update_videos` |
 | Subtitrari | `get_transcript`, `transcribe_video`, `correct_transcript` |
-| Stil | `list_templates`, `list_pages`, `list_logos` |
+| Stil | `list_templates`, `list_pages`, `resync_pages`, `list_logos` |
 | Edit | `create_edit`, `update_edit`, `get_edit`, `preview_variants` |
 | Randare | `render`, `list_renders`, `retry_render`, `job_status`, `wait_for` |
 | Programare | `suggest_slots`, `preview_post`, `schedule_post`, `list_posts`, `get_post`, `cancel_post`, `reschedule_target` |

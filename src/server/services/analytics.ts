@@ -2,7 +2,7 @@
  * Statistici pentru dashboard, Pages si Workspaces. Calculate din programari (post_targets) si din cifrele
  * aduse din Meta (vizualizari, like-uri, comentarii, urmaritori). Totul e filtrat pe contul curent.
  */
-import { and, asc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gte, inArray, or, sql } from "drizzle-orm";
 import { getDb, schema } from "../db/client";
 import { fileUrl } from "../config";
 import { localDayKey } from "@/lib/timezone";
@@ -11,10 +11,11 @@ import { listPages, publicPage, type Page } from "./pages";
 import { listWorkspaces, type Workspace } from "./workspaces";
 import { listClients } from "./clients";
 
-const { postTargets, posts, renders, edits, videos } = schema;
+const { pages, pageReels, postTargets, posts, renders, edits, videos } = schema;
 const DAY = 86_400_000;
 
 type TargetRow = {
+  externalId: string | null;
   id: string;
   pageId: string;
   postId: string;
@@ -29,12 +30,64 @@ type TargetRow = {
   title: string;
   renderThumb: string | null;
   videoThumb: string | null;
+  /** Coperta de pe Facebook / Instagram, la reel-urile postate manual. */
+  liveThumb?: string | null;
 };
 
-async function loadTargets(since: number) {
+/** Postarile din AppMaxing plus reel-urile puse direct pe Pagina, ca cifrele sa fie cele de pe Facebook / Instagram. */
+async function loadTargets(since: number): Promise<TargetRow[]> {
+  const [rows, reels] = await Promise.all([loadOwnTargets(since), loadReels(since)]);
+  if (!reels.length) return rows;
+  const live = new Map(reels.map((r) => [`${r.pageId}:${r.externalId}`, r]));
+  const merged = rows.map((t) => {
+    const r = t.externalId ? live.get(`${t.pageId}:${t.externalId}`) : undefined;
+    // Views-urile doar cresc: cifra mai mare e cea mai noua.
+    return r ? { ...t, views: Math.max(t.views ?? 0, r.views ?? 0), likes: r.likes ?? t.likes, comments: r.comments ?? t.comments } : t;
+  });
+  const ours = new Set(
+    (
+      await getDb()
+        .select({ pageId: postTargets.pageId, externalId: postTargets.externalId })
+        .from(postTargets)
+        .where(inArray(postTargets.externalId, reels.map((r) => r.externalId)))
+    ).map((t) => `${t.pageId}:${t.externalId}`),
+  );
+  const manual = reels
+    .filter((r) => !ours.has(`${r.pageId}:${r.externalId}`))
+    .map((r): TargetRow => ({
+      id: `reel:${r.externalId}`,
+      externalId: r.externalId,
+      pageId: r.pageId,
+      postId: "",
+      status: "published",
+      scheduledAt: null,
+      publishedAt: r.publishedAt,
+      views: r.views,
+      likes: r.likes,
+      comments: r.comments,
+      externalUrl: r.url,
+      error: null,
+      title: r.title || "Untitled reel",
+      renderThumb: null,
+      videoThumb: null,
+      liveThumb: r.thumbUrl,
+    }));
+  return [...merged, ...manual];
+}
+
+async function loadReels(since: number) {
+  return getDb()
+    .select(getTableColumns(pageReels))
+    .from(pageReels)
+    .innerJoin(pages, eq(pageReels.pageId, pages.id))
+    .where(and(await ownedBy(pages.ownerId), gte(pageReels.publishedAt, since)));
+}
+
+async function loadOwnTargets(since: number) {
   const rows = await getDb()
     .select({
       id: postTargets.id,
+      externalId: postTargets.externalId,
       pageId: postTargets.pageId,
       postId: postTargets.postId,
       status: postTargets.status,
@@ -71,7 +124,16 @@ export function dayKeys(days: number, tz: string, now = Date.now()) {
   return [...new Set(keys)];
 }
 
-const thumb = (t: TargetRow) => fileUrl(t.renderThumb ?? t.videoThumb);
+const thumb = (t: TargetRow) => t.liveThumb ?? fileUrl(t.renderThumb ?? t.videoThumb);
+
+/** Tot ce e publicat pe o Pagina in ultimele `days` zile, cele mai noi primele. */
+export async function publishedOnPage(pageId: string, days: number) {
+  const since = Date.now() - days * DAY;
+  return (await loadTargets(since))
+    .filter((t) => t.pageId === pageId && t.status === "published" && t.publishedAt != null && t.publishedAt >= since)
+    .sort((a, b) => b.publishedAt! - a.publishedAt!)
+    .map((t) => ({ id: t.id, publishedAt: t.publishedAt!, views: t.views, likes: t.likes, comments: t.comments, url: t.externalUrl, thumbUrl: thumb(t) }));
+}
 
 export type PageStat = ReturnType<typeof publicPage> & {
   workspaceName: string | null;
@@ -301,6 +363,8 @@ export async function dashboard(opts: { days?: number; workspaceId?: string | nu
       noContent: stats.filter((p) => p.attention === "Nothing scheduled"),
       failed,
     },
+    /** Paginile care n-au putut fi citite: cifrele lor sunt cele de la ultima citire buna. */
+    notUpdated: stats.filter((p) => p.statsError).map((p) => p.name),
     statsUpdatedAt: stats.reduce<number | null>((a, p) => (p.statsAt && (!a || p.statsAt > a) ? p.statsAt : a), null),
   };
 }
