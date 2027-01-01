@@ -16,6 +16,20 @@ export type RenderPlan = {
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+/** Pana la cat schimbam viteza prin reesantionare (ca un pickup mai rapid) in loc de atempo. */
+const RESAMPLE_MAX_DELTA = 0.1;
+
+/**
+ * Viteza sunetului. atempo taie si lipeste bucati, iar pe muzica se aude ca tremurat/glitch chiar si la 1-3%.
+ * La diferentele mici ale variantelor reesantionam: sunetul ramane intreg, se schimba doar inaltimea
+ * (sub un semiton la 3%), cu aceeasi durata ca la atempo. La schimbari mari ramane atempo.
+ */
+export function speedAudioFilters(speed: number): string[] {
+  if (speed === 1) return [];
+  if (Math.abs(speed - 1) > RESAMPLE_MAX_DELTA) return [`atempo=${f(speed)}`];
+  return ["aresample=48000", `asetrate=${Math.round(48000 * speed)}`, "aresample=48000"];
+}
+
 const f = (n: number, d = 4) => Number(n.toFixed(d)).toString();
 
 export function planTiming(args: {
@@ -168,7 +182,7 @@ export function buildRenderArgs(args: {
   let audioMap: string;
   if (hasVoice) {
     const a: string[] = ["asetpts=PTS-STARTPTS"];
-    if (speed !== 1) a.push(`atempo=${f(speed)}`);
+    a.push(...speedAudioFilters(speed));
     let voice = `${voiceIdx}:a`;
     if (segs) {
       // Aceleasi taieturi ca la imagine, ca vocea sa ramana pe buze.
