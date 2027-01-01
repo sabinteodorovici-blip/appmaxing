@@ -20,7 +20,7 @@ process.env.APPMAXING_SECRET = "test-secret-0123456789abcdef";
 /** Graph API simulat: suficient cat sa treaca prin toti pasii reali (OAuth, paginare, rupload, polling). */
 type Call = { method: string; path: string; query: URLSearchParams; form: URLSearchParams; headers: http.IncomingHttpHeaders; bytes: number };
 const calls: Call[] = [];
-const state = { fbStatusPolls: 0, igPolls: 0, ruploadFailOnce: true, followers: 10, refuseLikes: false, reels: [] as Array<Record<string, unknown>>, rejectAi: false, finishError: null as null | { code: number; message: string; status: number } };
+const state = { fbStatusPolls: 0, igPolls: 0, ruploadFailOnce: true, followers: 10, refuseLikes: false, reels: [] as Array<Record<string, unknown>>, rejectAi: false, statusUnreadable: 0, finishError: null as null | { code: number; message: string; status: number } };
 
 const PAGES = [
   { id: "P1", name: "Gadgets Daily", access_token: "page-token-1", tasks: ["CREATE_CONTENT", "MANAGE"], picture: { data: { url: "https://x/p1.jpg" } },
@@ -115,6 +115,10 @@ const server = http.createServer((req, res) => {
       return send(res, 200, { success: true });
     }
     if (p === "VID1" && q.get("fields") === "status") {
+      if (state.statusUnreadable > 0) {
+        state.statusUnreadable--;
+        return send(res, 400, { error: { message: "Unsupported get request. Object with ID 'VID1' does not exist", code: 100 } });
+      }
       state.fbStatusPolls++;
       const done = state.fbStatusPolls > 2;
       return send(res, 200, { id: "VID1", status: { video_status: done ? "ready" : "processing", uploading_phase: { status: "complete", bytes_transfered: 0 }, processing_phase: { status: done ? "complete" : "in_progress" }, publishing_phase: { status: done ? "complete" : "not_started" } } });
@@ -360,6 +364,33 @@ describe("Meta: conectare si publicare", async () => {
     expect(finish.form.get("video_id")).toBe("VID1");
     expect(finish.form.get("is_ai_generated")).toBe("true");
     expect(calls.find((c) => c.path === "/v26.0/VID1/comments")!.form.get("message")).toBe("Link in bio");
+  });
+
+  it("nu marcheaza esuat un Reel trimis daca Meta nu lasa starea sa fie citita", async () => {
+    const p1 = await byExt("facebook", "P1");
+    const ok = { externalId: "VID1", url: "https://www.facebook.com/reel/VID1" };
+    state.ruploadFailOnce = false;
+
+    // eroare trecatoare: mai intreaba
+    state.statusUnreadable = 2;
+    expect(await publishToMeta(await req(p1.id))).toEqual(ok);
+    expect(state.statusUnreadable).toBe(0);
+
+    // eroare care tine: reel-ul apare in lista Paginii, deci e publicat
+    const reels = state.reels;
+    state.statusUnreadable = 1e9;
+    state.reels = [{ id: "VID1" }];
+    expect(await publishToMeta(await req(p1.id))).toEqual(ok);
+
+    // nici in lista pana la termen: eroare fara reincercare automata
+    state.reels = [];
+    process.env.META_PROCESS_TIMEOUT_MS = "30";
+    const e = await publishToMeta(await req(p1.id)).catch((x) => x);
+    expect(e.retryable).toBe(false);
+    expect(e.message).toMatch(/duplicate/);
+    delete process.env.META_PROCESS_TIMEOUT_MS;
+    state.statusUnreadable = 0;
+    state.reels = reels;
   });
 
   it("poate trimite ciorna pe Facebook (pentru teste)", async () => {

@@ -87,6 +87,16 @@ type FbStatus = {
   };
 };
 
+/** Reel-ul apare deja in lista publica a Paginii? */
+async function isOnPage(pageId: string, videoId: string, token: string, signal?: AbortSignal) {
+  try {
+    const r = await graphGet<{ data?: Array<{ id: string }> }>(`${pageId}/video_reels`, { fields: "id", limit: 10 }, token, signal);
+    return !!r.data?.some((x) => x.id === videoId);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Publica un Reel pe o Pagina Facebook (Reels Publishing API):
  * start -> upload binar la rupload -> finish (PUBLISHED sau DRAFT) -> asteapta procesarea.
@@ -138,7 +148,19 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
   // Astept procesarea si publicarea. Pentru DRAFT nu exista faza de publicare.
   const deadline = Date.now() + c.processTimeoutMs;
   while (true) {
-    const s = (await graphGet<FbStatus>(videoId, { fields: "status" }, token, signal)).status ?? {};
+    let s: NonNullable<FbStatus["status"]>;
+    try {
+      s = (await graphGet<FbStatus>(videoId, { fields: "status" }, token, signal)).status ?? {};
+    } catch (e) {
+      // Dupa "finish" reel-ul poate fi deja public, chiar daca Meta nu ne lasa sa-i citim starea (ex. code 100
+      // "does not exist" pe 1 ian 2027). Nu e un esec: il cautam pe Pagina si mai intrebam pana la termen.
+      if (signal?.aborted || (e instanceof MetaError && e.isAuth)) throw e;
+      log(`[meta] FB reel ${videoId}: starea nu se poate citi: ${(e as Error).message}`);
+      if (input.state !== "DRAFT" && (await isOnPage(pageId, videoId, token, signal))) break;
+      if (Date.now() > deadline) throw new MetaError(`Sent to Meta, but its status can't be read: ${(e as Error).message}.`, { ambiguous: true });
+      await sleep(c.pollMs, signal);
+      continue;
+    }
     const failed = [s.uploading_phase, s.processing_phase, s.publishing_phase].find((p) => p?.status === "error");
     if (failed || s.video_status === "error") {
       throw new MetaError(`Meta a respins videoul: ${failed?.error?.message ?? "eroare la procesare"}`);
@@ -150,10 +172,10 @@ export async function publishFacebookReel(pageId: string, input: ReelInput & { s
     await sleep(c.pollMs, signal);
   }
 
-  let url: string | null = null;
+  let url: string | null = input.state === "DRAFT" ? null : `https://www.facebook.com/reel/${videoId}/`;
   try {
     const p = await graphGet<{ permalink_url?: string }>(videoId, { fields: "permalink_url" }, token, signal);
-    url = p.permalink_url ? (p.permalink_url.startsWith("http") ? p.permalink_url : `https://www.facebook.com${p.permalink_url}`) : null;
+    if (p.permalink_url) url = p.permalink_url.startsWith("http") ? p.permalink_url : `https://www.facebook.com${p.permalink_url}`;
   } catch {}
 
   if (input.firstComment && input.state !== "DRAFT") {
